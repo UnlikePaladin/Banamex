@@ -1,0 +1,8 @@
+# Capa de app y API: incluye la capa base
+-r base.txt
+streamlit
+fastapi
+pydantic
+# Servidor local para FastAPI (solo localhost) y cliente HTTP para TestClient y para la app
+uvicorn
+httpx

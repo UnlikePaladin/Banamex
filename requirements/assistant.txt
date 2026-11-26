@@ -1,0 +1,5 @@
+# Capa del asistente: incluye la capa base
+# El paquete ollama es solo el cliente; Ollama es un programa aparte que se instala en la máquina.
+-r base.txt
+chromadb
+ollama

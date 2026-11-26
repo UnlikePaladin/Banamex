@@ -1,0 +1,1 @@
+"""Paquete src.strategy."""
