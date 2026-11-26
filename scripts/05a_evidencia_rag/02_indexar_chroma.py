@@ -40,7 +40,7 @@ from src.rag.chunking import load_fragments  # noqa: E402
 from src.rag.index import build_index, check_ollama  # noqa: E402
 from src.utils import get_path, load_config, set_seed  # noqa: E402
 
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 # ===== 1. Argumentos =====
