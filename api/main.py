@@ -1,0 +1,233 @@
+"""API local (FastAPI) del sistema de inteligencia crediticia (tareas 4.2 y 4.3).
+
+Qué expone (contratos en api/schemas.py):
+    validar, predecir, explicar, comparar estrategias, histórico observado contra predicho,
+    chat, estado del sistema y la plantilla de CSV.
+
+Seguridad y privacidad (tarea 4.6):
+    - Se levanta solo en 127.0.0.1 (scripts/04_app_api/run_api.py rechaza otro host). La API
+      no tiene autenticación porque no sale de la máquina: la única interfaz para el usuario es
+      la app de Streamlit, también en localhost.
+    - Archivos de hasta api.max_upload_mb (50 MB) en UTF-8; las columnas no declaradas se descartan.
+    - Los registros solo guardan conteos y tiempos, nunca el contenido de los lotes.
+    - Un archivo con fallas bloqueantes nunca llega al predictor.
+
+Cómo correrla (desde la raíz del repo):
+    python scripts/04_app_api/run_api.py
+"""
+
+import logging
+import math
+import time
+from typing import Any, Dict, List, Optional
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
+
+from api import schemas
+from api.backend import ModelsNotPublished, make_predictor, observed_vs_predicted, published_models
+from src.assistant.chat import answer
+from src.assistant.llm import get_settings, make_ollama_llm, model_is_available, LLMUnavailable
+from src.data import catalog, validation
+from src.evidence import get_evidence
+from src.evidence.batches import get_batch, register_batch
+from src.utils import load_config
+
+logger = logging.getLogger("banamex.api")
+
+PLANTILLA_COLUMNAS = ["id_perfil"] + catalog.PERFIL_CLAVES + ["vintage", "cuentas_planeadas"]
+
+
+def _clean_records(df: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Filas como dicts con tipos de Python (pd.NA y NaN -> None; enteros de NumPy -> int)."""
+    records = []
+    for row in df.astype(object).to_dict("records"):
+        clean = {}
+        for k, v in row.items():
+            if v is None or v is pd.NA or (isinstance(v, float) and math.isnan(v)):
+                clean[k] = None
+            elif hasattr(v, "item"):
+                clean[k] = v.item()
+            else:
+                clean[k] = v
+        records.append(clean)
+    return records
+
+
+def _summary(results: pd.DataFrame) -> Dict[str, Any]:
+    evaluated = results["estado"] == "ok"
+    totals = results["monto_total"].dropna()
+    return {"perfiles_totales": int(len(results)), "perfiles_evaluados": int(evaluated.sum()),
+            "perfiles_no_evaluables": int((~evaluated).sum()),
+            "perfiles_riesgo_critico": int((results["nivel_riesgo"] == "Crítico").sum()),
+            "monto_total_esperado": float(totals.sum()) if len(totals) else None}
+
+
+def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None) -> FastAPI:
+    """Crea la aplicación. Parámetros opcionales para pruebas (config, predictor y llm propios)."""
+    config = config or load_config()
+    predictor = predictor or make_predictor(config)
+    api_cfg = config.get("api", {})
+    max_mb = int(api_cfg.get("max_upload_mb", 50))
+    max_profiles = int(api_cfg.get("max_perfiles_por_lote", 50000))
+    state: Dict[str, Any] = {"llm": llm}
+    aviso_simulado = ("Resultados SIMULADOS con cifras de ejemplo: todavía no hay modelos publicados."
+                      if predictor.simulado else None)
+
+    app = FastAPI(title="Inteligencia crediticia — API local",
+                  description="Servicios locales de validación, predicción, explicación, estrategias y chat. "
+                              "Apoyo al análisis: nunca aprueba ni rechaza créditos.")
+
+    @app.exception_handler(ModelsNotPublished)
+    async def _models_missing(_, exc: ModelsNotPublished):
+        return JSONResponse(status_code=503, content={"detalle": str(exc),
+                                                      "que_hacer": "Usa prediction_mode = \"mock\" o publica los modelos."})
+
+    async def read_limited_body(request: Request) -> bytes:
+        """Lee el cuerpo sin pasar de max_mb (rechaza con 413 en cuanto se excede)."""
+        limit = max_mb * 1024 * 1024
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > limit:
+            raise HTTPException(413, detail=f"El archivo pesa más de {max_mb} MB. Divide el archivo o usa agregados.")
+        chunks, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                raise HTTPException(413, detail=f"El archivo pesa más de {max_mb} MB. Divide el archivo o usa agregados.")
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    def validate_bytes(data: bytes, tipo: str):
+        """Lee y valida un CSV; devuelve (tabla limpia o None, ValidacionRespuesta)."""
+        df, findings = validation.read_csv_bytes(data, max_mb=max_mb)
+        clean, dropped, rows = None, [], 0
+        if df is not None:
+            rows = len(df)
+            fn = validation.validate_profiles if tipo == "perfiles" else validation.validate_history
+            clean, more, dropped = fn(df)
+            findings += more
+        blocking = validation.has_blocking(findings)
+        if not blocking and tipo == "perfiles" and clean is not None and len(clean) > max_profiles:
+            findings.append({"regla": "demasiados_perfiles", "severidad": "bloqueante", "fila": None, "columna": None,
+                             "que_fallo": f"El archivo trae {len(clean):,} perfiles; el máximo por lote es {max_profiles:,}.",
+                             "que_hacer": "Divide el archivo en lotes más pequeños."})
+            blocking = True
+        n_block = sum(f["severidad"] == "bloqueante" for f in findings)
+        n_warn = len(findings) - n_block
+        resumen = (f"Archivo válido: {rows:,} filas" + (f", {n_warn} avisos." if n_warn else ".")) if not blocking else \
+                  f"Archivo rechazado: {n_block} problemas bloqueantes y {n_warn} avisos. Corrígelos y vuelve a cargarlo."
+        logger.info("validar tipo=%s filas=%d bloqueantes=%d avisos=%d", tipo, rows, n_block, n_warn)
+        result = schemas.ValidacionRespuesta(valido=not blocking, tipo=tipo, filas=rows, columnas_descartadas=dropped,
+                                             hallazgos=findings, resumen=resumen)
+        return (None if blocking else clean), result
+
+    def run_prediction(perfiles: pd.DataFrame) -> schemas.PrediccionRespuesta:
+        start = time.perf_counter()
+        results = predictor.predict(perfiles)
+        lote_id = register_batch(results)
+        logger.info("predecir perfiles=%d segundos=%.2f", len(results), time.perf_counter() - start)
+        return schemas.PrediccionRespuesta(lote_id=lote_id, resultados=_clean_records(results),
+                                           resumen=_summary(results), simulado=predictor.simulado,
+                                           aviso=aviso_simulado)
+
+    def check_profile(perfil: schemas.PerfilEntrada, required=catalog.PERFIL_CLAVES) -> Dict[str, Any]:
+        data = {k: catalog.normalize_value(v) for k, v in perfil.model_dump().items()}
+        errors = catalog.validate_profile(data, required=required)
+        if errors:
+            raise HTTPException(422, detail=" ".join(errors))
+        return data
+
+    # ===== Servicios =====
+    @app.get("/estado", response_model=schemas.EstadoSistema)
+    def estado():
+        settings = get_settings(config)
+        try:
+            ollama = {"servidor": "responde", "modelo": settings.model, "modelo_descargado": model_is_available(settings)}
+        except LLMUnavailable:
+            ollama = {"servidor": "no responde", "modelo": settings.model, "modelo_descargado": False}
+        return {"prediction_mode": config.get("prediction_mode", "mock"), "evidence_mode": config["evidence_mode"],
+                "modelos_publicados": published_models(config), "ollama": ollama,
+                "limites": {"max_upload_mb": max_mb, "max_perfiles_por_lote": max_profiles, "codificacion": "UTF-8"},
+                "simulado": predictor.simulado or config["evidence_mode"] == "mock"}
+
+    @app.get("/plantilla/perfiles.csv")
+    def plantilla():
+        ejemplo = {"id_perfil": "P0001", "estrategia": "r.Reca champ", "segmento_estrategia": "Costco",
+                   "producto": "Costco", "canal": "Costco", "rango_edad": "02| Young 25-30",
+                   "rango_score": "141-150", "vintage": "202512", "cuentas_planeadas": "100"}
+        csv = ",".join(PLANTILLA_COLUMNAS) + "\n" + ",".join(f'"{ejemplo[c]}"' for c in PLANTILLA_COLUMNAS) + "\n"
+        return Response(csv.encode("utf-8"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": "attachment; filename=plantilla_perfiles.csv"})
+
+    @app.post("/validar", response_model=schemas.ValidacionRespuesta)
+    async def validar(request: Request, tipo: str = Query("perfiles", pattern="^(perfiles|historico)$")):
+        _, result = validate_bytes(await read_limited_body(request), tipo)
+        return result
+
+    @app.post("/predecir", response_model=schemas.PrediccionRespuesta)
+    def predecir(entrada: schemas.PrediccionEntrada):
+        rows = []
+        for i, p in enumerate(entrada.perfiles, start=1):
+            data = check_profile(p)
+            data["id_perfil"] = data["id_perfil"] or f"P{i:04d}"
+            rows.append(data)
+        if len(rows) > max_profiles:
+            raise HTTPException(422, detail=f"Máximo {max_profiles:,} perfiles por lote.")
+        return run_prediction(pd.DataFrame(rows))
+
+    @app.post("/predecir/csv", response_model=schemas.PrediccionRespuesta,
+              responses={422: {"model": schemas.ValidacionRespuesta}})
+    async def predecir_csv(request: Request):
+        clean, result = validate_bytes(await read_limited_body(request), "perfiles")
+        if clean is None:  # los archivos inválidos nunca llegan al predictor
+            return JSONResponse(status_code=422, content=result.model_dump())
+        return run_prediction(pd.DataFrame(_clean_records(clean)))
+
+    @app.post("/explicar", response_model=schemas.ExplicacionRespuesta)
+    def explicar(perfil: schemas.PerfilEntrada):
+        return predictor.explain(check_profile(perfil))
+
+    @app.post("/comparar", response_model=schemas.ComparacionRespuesta)
+    def comparar(perfil: schemas.PerfilEntrada):
+        return predictor.compare(check_profile(perfil))
+
+    @app.post("/historico/comparar", response_model=schemas.HistoricoRespuesta)
+    async def historico(request: Request):
+        clean, result = validate_bytes(await read_limited_body(request), "historico")
+        if clean is None:
+            return {"validacion": result, "filas": [], "simulado": predictor.simulado,
+                    "aviso": "El archivo histórico no pasó la validación."}
+        comparison = observed_vs_predicted(clean, predictor)
+        return {"validacion": result, **comparison, "simulado": predictor.simulado,
+                "aviso": comparison["aviso"] or aviso_simulado}
+
+    def evidence_for_chat(consulta_id: str, **params):
+        """Evidencia del chat. C6 resume el lote real de la sesión si existe (aunque la evidencia
+        esté en modo simulado), para que el chat cuadre con el tablero; el resto usa get_evidence."""
+        if consulta_id == "C6" and get_batch(params.get("lote_id", "")) is not None:
+            try:
+                from src.evidence import summarize_batch
+            except ImportError:
+                return get_evidence(consulta_id, **params)
+            paquete = summarize_batch(params["lote_id"])
+            batch = get_batch(params["lote_id"])
+            paquete["simulado"] = bool(batch["simulado"].any())
+            return paquete
+        return get_evidence(consulta_id, **params)
+
+    @app.post("/chat", response_model=schemas.ChatRespuesta)
+    def chat(entrada: schemas.ChatEntrada):
+        if state["llm"] is None:
+            state["llm"] = make_ollama_llm(config, seed=config["seed"])
+        start = time.perf_counter()
+        result = answer(entrada.pregunta, perfil=entrada.perfil, lote_id=entrada.lote_id, llm=state["llm"],
+                        evidence_fn=evidence_for_chat)
+        logger.info("chat estado=%s consulta=%s segundos=%.2f", result["estado"], result["consulta_id"],
+                    time.perf_counter() - start)
+        return result
+
+    return app
+
+
+app = create_app()

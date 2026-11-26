@@ -23,9 +23,14 @@
     "scripts_dir": "scripts"
   },
   "evidence_mode": "mock",
+  "prediction_mode": "mock",
+  "api": {"host": "127.0.0.1", "port": 8000, "max_upload_mb": 50, "max_perfiles_por_lote": 50000},
+  "app": {"host": "127.0.0.1", "port": 8501, "api_url": "http://127.0.0.1:8000"},
   "ollama": {
     "host": "http://localhost:11434",
     "model": "llama3.1:8b",
-    "timeout_seconds": 60
+    "timeout_seconds": 60,
+    "chroma_collection": "base_documental",
+    "embedding_model": "nomic-embed-text"
   }
 }

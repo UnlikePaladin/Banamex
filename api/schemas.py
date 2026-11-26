@@ -1,0 +1,239 @@
+"""Contratos de la API (tarea 4.1): entrada y salida de cada servicio, con Pydantic.
+
+Servicios (api/main.py):
+    POST /validar?tipo=perfiles|historico  cuerpo: CSV en UTF-8 -> ValidacionRespuesta
+    POST /predecir                          PrediccionEntrada (perfiles en JSON) -> PrediccionRespuesta
+    POST /predecir/csv                      cuerpo: CSV de perfiles -> PrediccionRespuesta
+    POST /explicar                          PerfilEntrada -> ExplicacionRespuesta
+    POST /comparar                          PerfilEntrada -> ComparacionRespuesta
+    POST /historico/comparar                cuerpo: CSV histórico -> HistoricoRespuesta
+    POST /chat                              ChatEntrada -> ChatRespuesta (docs/contratos/chat.md)
+    GET  /estado                            -> EstadoSistema
+    GET  /plantilla/perfiles.csv            -> plantilla de CSV descargable
+
+Los nombres de campo están en español porque son los que ve el usuario al exportar.
+"""
+
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+EstadoPerfil = Literal["ok", "no_evaluable"]
+NivelRiesgo = Literal["Bajo", "Medio", "Alto", "Crítico"]
+NivelConfianza = Literal["Alta", "Media", "Baja"]
+
+
+class Versiones(BaseModel):
+    """Versiones de modelo y de datos con que se calculó un resultado."""
+
+    model_config = ConfigDict(extra="allow")
+    modelo_s1: Optional[str] = None
+    modelo_s3: Optional[str] = None
+    datos_sha256: Optional[str] = None
+    horizonte_mob: int = 6
+
+
+# ===== Entrada de perfiles =====
+class PerfilEntrada(BaseModel):
+    """Perfil de adquisición. Obligatorias las seis dimensiones; opcionales id, vintage y cuentas.
+
+    vintage (AAAAMM) solo sirve para derivar el mes de booking; cuentas_planeadas habilita
+    el monto total (S2 = cuentas_planeadas × S1).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    estrategia: str
+    segmento_estrategia: str
+    producto: str
+    canal: str
+    rango_edad: str
+    rango_score: str
+    id_perfil: Optional[str] = None
+    vintage: Optional[int] = None
+    cuentas_planeadas: Optional[int] = Field(default=None, ge=0)
+
+
+class PrediccionEntrada(BaseModel):
+    perfiles: List[PerfilEntrada] = Field(min_length=1)
+
+
+# ===== Validación =====
+class Hallazgo(BaseModel):
+    """Un problema del archivo: qué falló, en qué fila y columna, y qué hacer."""
+
+    regla: str
+    severidad: Literal["bloqueante", "aviso"]
+    fila: Optional[int] = None
+    columna: Optional[str] = None
+    que_fallo: str
+    que_hacer: str
+
+
+class ValidacionRespuesta(BaseModel):
+    valido: bool
+    tipo: Literal["perfiles", "historico"]
+    filas: int
+    columnas_descartadas: List[str] = []
+    hallazgos: List[Hallazgo] = []
+    resumen: str
+
+
+# ===== Predicción (salida por perfil) =====
+class ResultadoPerfil(BaseModel):
+    """Salida por perfil (también son las columnas de la exportación a CSV)."""
+
+    id_perfil: str
+    estrategia: str
+    segmento_estrategia: str
+    producto: str
+    canal: str
+    rango_edad: str
+    rango_score: str
+    vintage: Optional[int] = None
+    cuentas_planeadas: Optional[int] = None
+    linea_promedio: Optional[float] = Field(None, description="S1: línea promedio esperada por cuenta, en pesos.")
+    monto_total: Optional[float] = Field(None, description="S2 = cuentas_planeadas × S1, en pesos.")
+    tasa_impago: Optional[float] = Field(None, description="S3: tasa acumulada de Over30 a 6 meses (fracción 0–1).")
+    nivel_riesgo: Optional[NivelRiesgo] = None
+    estrategia_sugerida: Optional[str] = Field(None, description="S4 o 'Sin diferencia concluyente'.")
+    intervalo_inferior: Optional[float] = None
+    intervalo_superior: Optional[float] = None
+    confianza: Optional[NivelConfianza] = None
+    estado: EstadoPerfil
+    motivo: Optional[str] = None
+    alerta_revision: bool = Field(False, description="True si el riesgo es Crítico: requiere revisión (nunca rechazo).")
+    frase_lectura: str
+    modelo_s1: Optional[str] = None
+    modelo_s3: Optional[str] = None
+    datos_sha256: Optional[str] = None
+    horizonte_mob: int = 6
+    simulado: bool
+
+
+class ResumenLote(BaseModel):
+    perfiles_totales: int
+    perfiles_evaluados: int
+    perfiles_no_evaluables: int
+    perfiles_riesgo_critico: int
+    monto_total_esperado: Optional[float] = None
+
+
+class PrediccionRespuesta(BaseModel):
+    lote_id: str
+    resultados: List[ResultadoPerfil]
+    resumen: ResumenLote
+    simulado: bool
+    aviso: Optional[str] = None
+
+
+# ===== Explicación (SHAP) =====
+class Contribucion(BaseModel):
+    variable: str
+    valor: str
+    direccion: Literal["sube", "baja"]
+    contribucion_logit: float
+
+
+class ExplicacionRespuesta(BaseModel):
+    perfil: Dict[str, Any]
+    estado: Literal["ok", "no_evaluable", "sin_evidencia"]
+    motivo: Optional[str] = None
+    tasa_impago: Optional[float] = None
+    nivel_riesgo: Optional[str] = None
+    contribuciones: List[Contribucion] = []
+    frases: List[str] = []
+    nota: str = "Estas explicaciones describen cómo usa las variables el modelo; no establecen relaciones causales."
+    versiones: Dict[str, Any] = {}
+    simulado: bool
+
+
+# ===== Comparación de estrategias (S4) =====
+class TasaEstrategia(BaseModel):
+    estrategia: str
+    metodo: Literal["observado", "prediccion"]
+    tasa_over30: float
+
+
+class ComparacionRespuesta(BaseModel):
+    perfil: Dict[str, Any]
+    estado: Literal["ok", "no_evaluable", "sin_evidencia"]
+    motivo: Optional[str] = None
+    estrategia_sugerida: Optional[str] = None
+    diferencia_tasa: Optional[float] = None
+    intervalo_inferior: Optional[float] = None
+    intervalo_superior: Optional[float] = None
+    nivel_intervalo: Optional[float] = None
+    metodos_coinciden: Optional[bool] = None
+    tasas: List[TasaEstrategia] = []
+    frases: List[str] = []
+    versiones: Dict[str, Any] = {}
+    simulado: bool
+
+
+# ===== Histórico: observado contra predicho =====
+class FilaHistorico(BaseModel):
+    """Una cohorte madura agregada: tasa observada (MOB 6) contra la predicha por S3."""
+
+    estrategia: str
+    segmento_estrategia: str
+    producto: str
+    canal: str
+    rango_edad: str
+    rango_score: str
+    cuentas_expuestas: float
+    tasa_observada: Optional[float] = None
+    tasa_predicha: Optional[float] = None
+
+
+class HistoricoRespuesta(BaseModel):
+    validacion: ValidacionRespuesta
+    filas: List[FilaHistorico] = []
+    razon_observado_predicho: Optional[float] = None
+    simulado: bool
+    aviso: Optional[str] = None
+
+
+# ===== Chat (docs/contratos/chat.md) =====
+class ChatEntrada(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pregunta: str = Field(min_length=1, max_length=1000)
+    perfil: Optional[Dict[str, Any]] = None
+    lote_id: Optional[str] = None
+
+
+class Barrera(BaseModel):
+    aprobada: bool
+    cifras_sin_respaldo: List[str]
+    uso_plantilla: bool
+
+
+class ChatRespuesta(BaseModel):
+    respuesta: str
+    estado: Literal["respondida", "abstenida", "no_soportada"]
+    consulta_id: Optional[str] = None
+    funcion: Optional[str] = None
+    parametros: Dict[str, Any] = {}
+    versiones: Dict[str, Any] = {}
+    estado_evidencia: Optional[Literal["ok", "no_evaluable", "sin_evidencia"]] = None
+    motivo: Optional[str] = None
+    barrera: Barrera
+    consultas_disponibles: List[str] = []
+    simulado: bool
+
+
+# ===== Estado del sistema =====
+class EstadoSistema(BaseModel):
+    api: Literal["ok"] = "ok"
+    prediction_mode: str
+    evidence_mode: str
+    modelos_publicados: Dict[str, Optional[str]]
+    ollama: Dict[str, Any]
+    limites: Dict[str, Any]
+    simulado: bool
+
+
+class Error(BaseModel):
+    """Cuerpo de los errores de la API: qué falló y qué hacer."""
+
+    detalle: str
+    que_hacer: Optional[str] = None
