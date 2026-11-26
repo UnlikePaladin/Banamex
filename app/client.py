@@ -1,0 +1,86 @@
+"""Cliente de la API local para la app de Streamlit.
+
+Por defecto habla por HTTP con la API en config["app"]["api_url"] (127.0.0.1). Con la variable
+de entorno BANAMEX_API_INPROCESS=1 usa la API dentro del mismo proceso (TestClient de FastAPI),
+lo que sirve para las pruebas de la app sin levantar servidores. Con BANAMEX_SIN_MODELO=1 el chat
+no llama a Ollama (clasifica por reglas y responde con plantilla).
+"""
+
+import os
+from typing import Any, Dict, Optional, Tuple
+
+import httpx
+
+from src.utils import load_config
+
+
+class ApiError(RuntimeError):
+    """La API respondió con error o no está disponible; el mensaje es apto para el usuario."""
+
+
+def _no_llm(messages, schema=None):
+    from src.assistant.llm import LLMUnavailable
+    raise LLMUnavailable("BANAMEX_SIN_MODELO=1")
+
+
+class ApiClient:
+    def __init__(self, config: Optional[Dict[str, Any]] = None):
+        self.config = config or load_config()
+        if os.environ.get("BANAMEX_API_INPROCESS") == "1":
+            from fastapi.testclient import TestClient
+
+            from api.main import create_app
+            llm = _no_llm if os.environ.get("BANAMEX_SIN_MODELO") == "1" else None
+            self.http = TestClient(create_app(config=self.config, llm=llm))
+        else:
+            # trust_env=False: no usa proxies del sistema; la API es local.
+            self.http = httpx.Client(base_url=self.config["app"]["api_url"], timeout=180.0, trust_env=False)
+
+    def _request(self, method: str, path: str, **kwargs) -> Tuple[int, Any]:
+        try:
+            r = self.http.request(method, path, **kwargs)
+        except httpx.HTTPError as exc:
+            raise ApiError("No hay conexión con la API local. Levántala con: python scripts/04_app_api/run_api.py") from exc
+        try:
+            body = r.json()
+        except ValueError:
+            body = r.content
+        return r.status_code, body
+
+    def _ok(self, method: str, path: str, **kwargs) -> Any:
+        status, body = self._request(method, path, **kwargs)
+        if status >= 400:
+            detail = body.get("detalle") or body.get("detail") if isinstance(body, dict) else None
+            raise ApiError(f"La API respondió con error {status}: {detail or body}")
+        return body
+
+    def estado(self) -> Dict[str, Any]:
+        return self._ok("GET", "/estado")
+
+    def plantilla(self) -> bytes:
+        status, body = self._request("GET", "/plantilla/perfiles.csv")
+        if status != 200:
+            raise ApiError("No se pudo descargar la plantilla.")
+        return body if isinstance(body, bytes) else str(body).encode("utf-8")
+
+    def predecir_csv(self, data: bytes) -> Tuple[bool, Dict[str, Any]]:
+        """Devuelve (True, predicción) o (False, validación con los hallazgos)."""
+        status, body = self._request("POST", "/predecir/csv", content=data, headers={"Content-Type": "text/csv"})
+        if status == 422 and isinstance(body, dict) and "hallazgos" in body:
+            return False, body
+        if status >= 400:
+            detail = body.get("detalle") or body.get("detail") if isinstance(body, dict) else body
+            raise ApiError(f"La API respondió con error {status}: {detail}")
+        return True, body
+
+    def explicar(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
+        return self._ok("POST", "/explicar", json=perfil)
+
+    def comparar(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
+        return self._ok("POST", "/comparar", json=perfil)
+
+    def historico(self, data: bytes) -> Dict[str, Any]:
+        return self._ok("POST", "/historico/comparar", content=data, headers={"Content-Type": "text/csv"})
+
+    def chat(self, pregunta: str, perfil: Optional[Dict[str, Any]], lote_id: Optional[str]) -> Dict[str, Any]:
+        return self._ok("POST", "/chat", json={"pregunta": pregunta, "perfil": perfil, "lote_id": lote_id})
