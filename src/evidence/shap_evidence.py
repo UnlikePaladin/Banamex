@@ -2,7 +2,7 @@
 
 Son funciones de empaquetado: reciben los insumos ya calculados (predicción del perfil,
 contribuciones SHAP, importancia global, tasas observadas) y arman el paquete del contrato.
-Los insumos los leen los cargadores de src/evidence/inputs.py (salidas de las Fases 2 y 3).
+Los insumos los calcula src/serving/engine.py con los modelos y tablas de las Fases 2 y 3.
 
 SHAP de S3 está en escala logit y explica el modelo sin calibrar: se usa su signo y su tamaño
 relativo, no se traduce a puntos porcentuales.
@@ -12,9 +12,9 @@ from typing import Any, Dict, Optional
 
 import pandas as pd
 
-from src.data import catalog
+from src.data import profiles
 from src.evidence.packaging import as_count, build_package, pct_text, round_amount, round_rate, table
-from src.explain.phrases import NOTA_CAUSALIDAD, contribution_rows, reading_phrases, variable_label
+from src.evidence.shap_phrases import NOTA_CAUSALIDAD, contribution_rows, reading_phrases, variable_label
 
 MOTIVO_DARIA_20 = ("DARIA 2.0 solo tiene MOB 0 y 1: tiene línea asignada pero todavía no hay desempeño de "
                    "riesgo a 6 meses.")
@@ -49,15 +49,15 @@ def explain_profile(perfil: Dict[str, Any], prediccion: Optional[Dict[str, Any]]
     """
     parametros = {"perfil": perfil}
     versiones = dict(versiones)
-    horizon = int(versiones.get("horizonte_mob", catalog.HORIZONTE_MOB))
+    horizon = int(versiones.get("horizonte_mob", profiles.HORIZONTE_MOB))
 
     def other(estado: str, motivo: str) -> Dict[str, Any]:
         return build_package("C1", estado, parametros, versiones=versiones, motivo=motivo)
 
-    errors = catalog.validate_profile(perfil)
+    errors = profiles.validate_profile(perfil)
     if errors:
         return other("sin_evidencia", "El perfil no es válido: " + " ".join(errors))
-    if catalog.normalize_value(perfil["estrategia"]) in catalog.ESTRATEGIAS_NO_EVALUABLES_RIESGO:
+    if profiles.normalize_value(perfil["estrategia"]) in profiles.ESTRATEGIAS_NO_EVALUABLES_RIESGO:
         return other("no_evaluable", MOTIVO_DARIA_20)
     if prediccion is None:
         return other("sin_evidencia", "No hay predicción de la tasa de impago para este perfil.")
@@ -92,7 +92,7 @@ def variable_effect(variable: str, importancia: Optional[pd.DataFrame], tasas_ob
     """C2: cómo se relaciona una variable con la tasa de impago (importancia SHAP y tasas observadas).
 
     Parámetros:
-        variable: clave de catalog.VARIABLES_ENTRADA ("canal", "producto", "mes_booking", …).
+        variable: clave de profiles.VARIABLES_ENTRADA ("canal", "producto", "mes_booking", …).
         importancia: DataFrame con columnas variable e importancia (media de |SHAP| de S3),
             una fila por variable original del modelo.
         tasas_observadas: DataFrame con una fila por valor de la variable y columnas valor,
@@ -115,9 +115,9 @@ def variable_effect(variable: str, importancia: Optional[pd.DataFrame], tasas_ob
     def no_evidence(motivo: str) -> Dict[str, Any]:
         return build_package("C2", "sin_evidencia", parametros, versiones=versiones, motivo=motivo)
 
-    if variable not in catalog.VARIABLES_ENTRADA:
+    if variable not in profiles.VARIABLES_ENTRADA:
         return no_evidence(f"'{variable}' no es una variable de entrada del modelo; usa una de "
-                           f"{', '.join(catalog.VARIABLES_ENTRADA)}.")
+                           f"{', '.join(profiles.VARIABLES_ENTRADA)}.")
     if importancia is None or variable not in set(importancia["variable"]):
         return no_evidence(f"No hay importancia SHAP para la variable {variable_label(variable)}.")
     if tasas_observadas is None or len(tasas_observadas) == 0:

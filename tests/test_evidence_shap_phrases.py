@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from src.assistant.guard import find_causal_language
-from src.explain.phrases import (
+from src.evidence.shap_phrases import (
     NOTA_CAUSALIDAD,
     contribution_rows,
     join_labels,

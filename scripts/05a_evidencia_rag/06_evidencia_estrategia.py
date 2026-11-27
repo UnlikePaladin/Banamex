@@ -2,14 +2,14 @@
 
 Objetivo:
     Generar con los resultados reales de S4 el caso del ejemplo simulado de C4
-    (data/mock/evidencia_c4.json), el primer perfil de s4_por_perfil.csv (ok con datos reales)
+    (data/mock/evidencia_c4.json), el primer perfil con sugerencia de s4_sugerencia.csv (ok con datos reales)
     y dos casos más que cubren los otros estados: un perfil con DARIA 2.0 (no_evaluable) y un
     perfil incompleto (sin_evidencia). Revisar que cada paquete
     cumple el contrato y que sus frases_base pasan la barrera numérica del agente.
 
 Entradas:
     - models/s1/actual.json, models/s3/actual.json y sus metadata.json (Fase 2).
-    - data/processed/s4_por_perfil.csv (Fase 3, 04_s4_sugerencia_y_validacion.py).
+    - reports/03_estrategia_y_explicabilidad/s4_sugerencia.csv y demás artefactos de las Fases 2 y 3 (src/serving/engine.py).
     - src/evidence: real_evidence (suggest_strategy, con la regla de src/strategy/decision.py)
       y sync (revisión).
 
@@ -34,9 +34,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import argparse  # noqa: E402
 
-from src.data import catalog  # noqa: E402
+from src.data import profiles  # noqa: E402
 from src.evidence.contract import ESTADOS  # noqa: E402
-from src.evidence.inputs import load_s4_results  # noqa: E402
+from src.serving.engine import get_engine  # noqa: E402
 from src.evidence.service import real_evidence  # noqa: E402
 from src.evidence.sync import check_package, example_cases, missing_inputs, save_example  # noqa: E402
 from src.utils import get_path, load_config, set_seed  # noqa: E402
@@ -63,20 +63,21 @@ def parse_args() -> argparse.Namespace:
 def extra_cases(base_cases: list, config: dict) -> list:
     """Casos para cubrir los tres estados, a partir del perfil del ejemplo simulado de C4.
 
-    - Primer perfil de s4_por_perfil.csv: un caso "ok" con datos reales, por si el perfil del
+    - Primer perfil con sugerencia de s4_sugerencia.csv: un caso "ok" con datos reales, por si el perfil del
       ejemplo simulado no está en la ventana aleatoria.
     - DARIA 2.0: el mismo perfil con estrategia DARIA 2.0 -> no_evaluable.
     - Perfil incompleto: sin canal -> sin_evidencia.
     """
     perfil = dict(base_cases[0][2]["perfil"]) if base_cases else {}
     sin_canal = {k: v for k, v in perfil.items() if k != "canal"}
-    s4 = load_s4_results(config)
-    if "estado" in s4.columns:
-        s4 = s4[s4["estado"].fillna("ok") != "no_evaluable"]
+    # Primer perfil concluyente de reports/03_estrategia_y_explicabilidad/s4_sugerencia.csv (Fase 3).
+    table = get_engine(config).s4_table
+    sugeridos = table[table["sugerencia"].isin(["r.Reca champ", "DARIA 1.6"])]
     cases = []
-    if not s4.empty:
-        first = {k: str(s4.iloc[0][k]) for k in catalog.PERFIL_CLAVES_COMPARTIDAS}
-        cases.append(("evidencia_c4_primer_perfil_s4", "C4", {"perfil": first}))
+    if not sugeridos.empty:
+        producto, canal, edad = [x.strip() for x in str(sugeridos.index[0]).split(" | ")]
+        cases.append(("evidencia_c4_primer_perfil_s4", "C4",
+                      {"perfil": {"producto": producto, "canal": canal, "rango_edad": edad}}))
     return cases + [
         ("evidencia_c4_daria_20", "C4", {"perfil": {**perfil, "estrategia": "DARIA 2.0"}}),
         ("evidencia_c4_perfil_incompleto", "C4", {"perfil": sin_canal}),

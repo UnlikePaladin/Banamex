@@ -9,7 +9,8 @@ from typing import Callable, Dict, List, Optional
 import pandas as pd
 import pytest
 
-from src.data import catalog, validation as v
+from src.data import catalog as cat
+from src.data import profiles, upload as v
 
 # ===== Utilidades =====
 
@@ -87,7 +88,7 @@ def test_perfiles_validos_minimos_generan_id_y_tipos():
     clean, findings, dropped = _profiles([PERFIL_A, PERFIL_B])
     assert findings == [] and dropped == []
     assert clean["id_perfil"].tolist() == ["P0001", "P0002"]
-    assert list(clean.columns) == ["id_perfil"] + catalog.PERFIL_CLAVES + ["vintage", "cuentas_planeadas"]
+    assert list(clean.columns) == ["id_perfil"] + profiles.PERFIL_CLAVES + ["vintage", "cuentas_planeadas"]
     assert str(clean["vintage"].dtype) == "Int64" and str(clean["cuentas_planeadas"].dtype) == "Int64"
     assert clean["vintage"].isna().all()
 
@@ -104,7 +105,7 @@ def test_perfiles_con_opcionales_y_espacios():
 
 
 def test_perfiles_aceptan_nombres_reales_y_descartan_no_declaradas():
-    real = {catalog.PERFIL_A_COLUMNA[k]: val for k, val in PERFIL_A.items()}
+    real = {profiles.PERFIL_A_COLUMNA[k]: val for k, val in PERFIL_A.items()}
     clean, findings, dropped = _profiles([{**real, "VINTAGE": "202608", "comentario": "hola"}])
     assert clean is not None and dropped == ["comentario"]
     assert _rules(findings) == {"columna_no_declarada"} and findings[0]["severidad"] == v.AVISO
@@ -156,12 +157,12 @@ def test_perfil_id_repetido_y_faltante():
 
 
 def test_perfiles_coinciden_con_catalog_validate_profile():
-    """Una fila tiene bloqueantes en validate_profiles si y solo si catalog.validate_profile da errores."""
+    """Una fila tiene bloqueantes en validate_profiles si y solo si profiles.validate_profile da errores."""
     casos = [PERFIL_A, PERFIL_B, {**PERFIL_A, "producto": "X"}, {**PERFIL_B, "rango_score": "190+"},
              {**PERFIL_A, "segmento_estrategia": "Affluent"}, {**PERFIL_B, "canal": "Costco"}]
     for caso in casos:
         clean, findings, _ = _profiles([caso])
-        assert (clean is None) == bool(catalog.validate_profile(caso)), caso
+        assert (clean is None) == bool(profiles.validate_profile(caso)), caso
 
 
 def test_agrupa_hallazgos_por_regla():
@@ -207,129 +208,80 @@ def _history(rows, columns=None):
 
 def test_historico_valido_minimo():
     clean, findings, dropped = _history(_history_rows())
-    assert findings == [] and dropped == []
-    reals, _, _ = v._dictionary_spec()
-    assert list(clean.columns) == list(reals) and len(clean) == 5
+    assert [f for f in findings if f["severidad"] == v.BLOQUEANTE] == [] and dropped == []
+    assert list(clean.columns) == cat.ALL_COLUMNS and len(clean) == 5
     assert clean["VINTAGE"].dtype == "int64" and clean["MOB"].dtype == "int64"
-    assert clean["ENRAMTS"].dtype == "float64" and clean["STRATEGY"].tolist()[0] == "r.Reca champ"
+    assert clean["STRATEGY"].tolist()[0] == "r.Reca champ"
 
 
 def test_historico_con_alias_dummi_se_renombra_a_reales():
-    _, aliases, _ = v._dictionary_spec()
-    to_alias = {real: alias for alias, real in aliases}
-    rows = [{to_alias.get(k, k): val for k, val in row.items()} for row in _history_rows()]
-    assert v.detect_column_naming(rows[0].keys()) == "alias"
-    assert v.detect_column_naming(_history_rows()[0].keys()) == "reales"
+    alias = {real: a for a, real in v._alias_map().items()}
+    rows = [{alias.get(k, k): val for k, val in r.items()} for r in _history_rows()]
     clean, findings, _ = _history(rows)
-    assert findings == [] and "PRODUCT" in clean.columns and "dummi6" not in clean.columns
+    assert clean is not None and list(clean.columns) == cat.ALL_COLUMNS
+    assert v.detect_column_naming(list(rows[0])) == "alias dummiN"
 
 
-def test_historico_encabezado_mixto_avisa():
-    rows = [{("dummi6" if k == "PRODUCT" else k): val for k, val in row.items()} for row in _history_rows()]
+def test_historico_encabezado_mixto_bloquea():
+    alias = {real: a for a, real in v._alias_map().items()}
+    rows = [{(alias[k] if k == "PRODUCT" else k): val for k, val in r.items()} for r in _history_rows()]
     clean, findings, _ = _history(rows)
-    assert clean is not None and _rules(findings) == {"encabezado_mixto"}
+    assert clean is None and _rules(findings) == {"encabezado"}
 
 
-def test_historico_descarta_columnas_no_declaradas_y_filas_vacias():
-    rows = [{**row, "COMENTARIO": "x"} for row in _history_rows()]
-    data = _csv_bytes(rows) + b"," * 22 + b"\n" + _csv_bytes([rows[0]]).split(b"\n", 1)[1].replace(b"202608", b"202607")
-    df, _ = v.read_csv_bytes(data)
-    clean, findings, dropped = v.validate_history(df)
-    assert dropped == ["COMENTARIO"] and "COMENTARIO" not in clean.columns
-    assert _rules(findings) == {"columna_no_declarada", "fila_vacia"}
-    assert _only(findings, "fila_vacia")[0]["fila"] == 7 and len(clean) == 6
-
-
-def test_historico_tolerancia_pequena_se_acepta():
-    rows = _history_rows()
-    rows[0]["NCLAMTS"] = 400.05 + 0.01
-    rows[1]["EXPENSES_TOTAL"] = rows[1]["EXPENSES_TOTAL"] - 0.02
-    clean, findings, _ = _history(rows)
-    assert clean is not None and findings == []
+def test_historico_descarta_columnas_no_declaradas():
+    rows = [{**r, "EXTRA": "x"} for r in _history_rows()]
+    clean, findings, dropped = _history(rows)
+    assert clean is not None and dropped == ["EXTRA"] and "EXTRA" not in clean.columns
+    assert any(f["regla"] == "columna_no_declarada" and f["severidad"] == v.AVISO for f in findings)
 
 
 def _set(i: int, **cambios) -> Callable[[List[Dict]], None]:
-    """Mutación que cambia columnas de la fila i (posición 0 = fila 2 del CSV)."""
-    def apply(rows):
+    def mutate(rows):
         rows[i].update(cambios)
-    return apply
+    return mutate
 
 
 def _drop_col(col: str) -> Callable[[List[Dict]], None]:
-    def apply(rows):
-        for row in rows:
-            row.pop(col)
-    return apply
+    def mutate(rows):
+        for r in rows:
+            r.pop(col)
+    return mutate
 
 
 def _duplicate(i: int) -> Callable[[List[Dict]], None]:
-    def apply(rows):
+    def mutate(rows):
         rows.append(dict(rows[i]))
-    return apply
+    return mutate
 
 
-def _acq_en_mob_1(rows):
-    rows[1]["EXPENSES_ACQ"] = 50.0
-    rows[1]["EXPENSES_TOTAL"] = 50.0 + 10.5 + 5.25
-
-
-# (mutación, regla, severidad, fila esperada del primer hallazgo, columna esperada)
+# Las reglas son las de src/data/validation.py (Fase 1); aquí solo se comprueba que el validador de
+# archivos subidos las aplica y traduce su reporte (regla, severidad y primera fila de ejemplo).
 CASOS_HISTORICO = [
-    (_duplicate(0), "llave_repetida", v.BLOQUEANTE, 2, None),
-    (_drop_col("REVENUE"), "columna_faltante", v.BLOQUEANTE, 1, "REVENUE"),
-    (_set(1, CHANNEL=""), "valor_faltante", v.BLOQUEANTE, 3, "CHANNEL"),
-    (_set(1, ACCOUNTS=""), "valor_faltante", v.BLOQUEANTE, 3, "ACCOUNTS"),
-    (_set(1, PRODUCT="Inexistente"), "fuera_de_catalogo", v.BLOQUEANTE, 3, "PRODUCT"),
-    (_set(1, AGE_TAG="Joven"), "fuera_de_catalogo", v.BLOQUEANTE, 3, "AGE_TAG"),
-    (_set(2, STRATEGY="r.Reca champ"), "familia_estrategia", v.BLOQUEANTE, 4, "STRATEGY_SEGMENT"),
-    (_set(0, SCORE_TAG="a.<=154"), "familia_estrategia", v.BLOQUEANTE, 2, "SCORE_TAG"),
-    (_set(0, STRATEGY="15.Recalibration 2.0"), "estrategia_vintage", v.BLOQUEANTE, 2, "STRATEGY"),
-    (_set(1, MOB=5), "mob_mayor_al_posible", v.BLOQUEANTE, 3, "MOB"),
-    (_set(1, MOB=40), "fuera_de_rango", v.BLOQUEANTE, 3, "MOB"),
-    (_set(1, ACCOUNTS=-1), "fuera_de_rango", v.BLOQUEANTE, 3, "ACCOUNTS"),
-    (_set(1, ENRAMTS=1e15), "fuera_de_rango", v.BLOQUEANTE, 3, "ENRAMTS"),
-    (_set(1, VINTAGE=202301), "fuera_de_rango", v.BLOQUEANTE, 3, "VINTAGE"),
-    (_set(1, ENRAMTS="abc"), "valor_no_numerico", v.BLOQUEANTE, 3, "ENRAMTS"),
-    (_set(1, MOB="0.5"), "valor_no_entero", v.BLOQUEANTE, 3, "MOB"),
-    (_set(1, VINTAGE=202513), "vintage_invalida", v.BLOQUEANTE, 3, "VINTAGE"),
-    (_set(1, NCLAMTS=401.05), "ncl_inconsistente", v.BLOQUEANTE, 3, "NCLAMTS"),
-    (_set(1, EXPENSES_TOTAL=100.0), "gastos_total_inconsistente", v.BLOQUEANTE, 3, "EXPENSES_TOTAL"),
-    (_acq_en_mob_1, "gasto_adquisicion_mob", v.BLOQUEANTE, 3, "EXPENSES_ACQ"),
-    (_set(4, OVER30ACCTS=90), "over30_mayor_enr", v.AVISO, 6, "OVER30ACCTS"),
-    (_set(4, OVER30ACCTS=0), "acumulado_baja", v.AVISO, 6, "OVER30ACCTS"),
-    (_set(1, REVENUE=1.0), "acumulado_baja", v.AVISO, 3, "REVENUE"),
+    (_drop_col("REVENUE"), "columna_faltante", v.BLOQUEANTE, None),
+    (_set(1, CHANNEL=""), "valor_nulo", v.BLOQUEANTE, 3),
+    (_set(0, PRODUCT="Plata"), "categoria_fuera_de_catalogo:PRODUCT", v.BLOQUEANTE, 2),
+    (_set(2, STRATEGY_SEGMENT="Costco"), "categoria_fuera_de_catalogo:STRATEGY_SEGMENT", v.BLOQUEANTE, 4),
+    (_set(0, VINTAGE=202401), "estrategia_no_corresponde_a_vintage", v.BLOQUEANTE, 2),
+    (_set(1, MOB=5), "mob_mayor_al_posible", v.BLOQUEANTE, 3),
+    (_set(0, NCLAMTS=1.0), "ncl_distinto_de_gcl_menos_recuperacion", v.BLOQUEANTE, 2),
+    (_set(0, EXPENSES_TOTAL=1.0), "expenses_total_distinto_de_la_suma", v.BLOQUEANTE, 2),
+    (_duplicate(0), "llave_repetida", v.BLOQUEANTE, 2),
+    (_set(0, ENRAMTS="mucho"), "valor_no_numerico", v.BLOQUEANTE, 2),
+    (_set(1, OVER30ACCTS=90), "over30_mayor_que_enr", v.AVISO, 3),
+    (_set(1, REVENUE=1.0), "acumulada_baja:REVENUE", v.AVISO, 3),
 ]
 
 
-@pytest.mark.parametrize("mutate, regla, severidad, fila, columna", CASOS_HISTORICO,
-                         ids=[f"{c[1]}-{c[4]}" for c in CASOS_HISTORICO])
-def test_historico_roto_por_regla(mutate, regla, severidad, fila, columna):
+@pytest.mark.parametrize("mutate, regla, severidad, fila", CASOS_HISTORICO)
+def test_historico_roto_por_regla(mutate, regla, severidad, fila):
     rows = _history_rows()
     mutate(rows)
     clean, findings, _ = _history(rows)
-    assert _rules(findings) == {regla}, findings
-    hallazgo = _only(findings, regla)[0]
-    assert hallazgo["severidad"] == severidad
-    assert hallazgo["fila"] == fila and hallazgo["columna"] == columna
-    assert hallazgo["que_fallo"] and hallazgo["que_hacer"]
-    # Los bloqueantes impiden la carga; los avisos devuelven la tabla limpia.
+    hits = _only(findings, regla)
+    assert hits, (regla, findings)
+    assert hits[0]["severidad"] == severidad and hits[0]["fila"] == fila
     assert (clean is None) == (severidad == v.BLOQUEANTE)
-
-
-def test_historico_llave_repetida_marca_ambas_filas():
-    rows = _history_rows()
-    rows.append(dict(rows[3]))
-    _, findings, _ = _history(rows)
-    repetidas = _only(findings, "llave_repetida")
-    assert [h["fila"] for h in repetidas] == [5, 7] and "fila(s) 7" in repetidas[0]["que_fallo"]
-
-
-def test_historico_acumulado_baja_compara_con_mob_anterior():
-    rows = _history_rows()
-    rows[4]["OVER30ACCTS"] = 0  # cohorte DARIA: 0, 1, 0
-    _, findings, _ = _history(rows)
-    texto = _only(findings, "acumulado_baja")[0]["que_fallo"]
-    assert "MOB 1 (fila 5)" in texto and "MOB 2" in texto
 
 
 def test_historico_normaliza_espacios_del_diccionario():

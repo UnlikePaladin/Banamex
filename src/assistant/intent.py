@@ -7,7 +7,7 @@ Flujo:
     2. El modelo de lenguaje elige la consulta con salida restringida (esquema JSON con
        consulta_id en una lista cerrada). Si el modelo no está disponible o su respuesta no
        es válida, se usa un clasificador por reglas (palabras clave) como respaldo.
-    3. Los parámetros se resuelven y se validan contra src/data/catalog.py de forma
+    3. Los parámetros se resuelven y se validan contra src/data/profiles.py de forma
        determinista: la sugerencia del modelo solo se acepta si corresponde a un valor del
        catálogo; si no, se busca en el texto de la pregunta; si tampoco, se usa lo que haya
        en sesión (perfil o lote).
@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from src.assistant.llm import LLM, LLMUnavailable, parse_json_object
 from src.assistant.text import find_mentions, find_vintage, match_value, normalize_text
-from src.data import catalog
+from src.data import profiles
 from src.evidence import CONSULTAS
 
 NO_SOPORTADA = "NO_SOPORTADA"
@@ -62,7 +62,7 @@ TERMINOS: Dict[str, str] = {
     "segmento": "segmento de estrategia", "score": "score", "cuentas maduras": "madurez", "madurez": "madurez",
 }
 
-# Variables de C2: texto normalizado -> clave de catalog.VARIABLES_ENTRADA.
+# Variables de C2: texto normalizado -> clave de profiles.VARIABLES_ENTRADA.
 VARIABLES: Dict[str, str] = {
     "segmento": "segmento_estrategia", "estrategia": "estrategia", "producto": "producto",
     "canal": "canal", "edad": "rango_edad", "score": "rango_score", "puntaje": "rango_score",
@@ -206,7 +206,7 @@ def _profile_from(question: str, llm_data: Dict[str, Any], keys: List[str]) -> D
 def _resolve_profile(question: str, llm_data: Dict[str, Any], session_profile: Optional[Dict[str, Any]],
                      keys: List[str]) -> Dict[str, Any]:
     """Perfil para C1/C4: el de sesión (si hay) y, encima, lo que la pregunta nombre explícitamente."""
-    base = {k: catalog.normalize_value(v) for k, v in (session_profile or {}).items()
+    base = {k: profiles.normalize_value(v) for k, v in (session_profile or {}).items()
             if k in keys and v not in (None, "")}
     base.update(_profile_from(question, llm_data, keys))
     return base
@@ -216,7 +216,7 @@ def _resolve_c2(question: str, llm_data: Dict[str, Any]) -> Dict[str, Any]:
     text = normalize_text(question)
     for candidate in (llm_data.get("variable"), text):
         norm = normalize_text(str(candidate or ""))
-        if norm in catalog.VARIABLES_ENTRADA:
+        if norm in profiles.VARIABLES_ENTRADA:
             return {"variable": norm}
         for word, var in sorted(VARIABLES.items(), key=lambda kv: -len(kv[0])):
             if re.search(r"\b" + re.escape(word) + r"\b", norm):
@@ -266,20 +266,20 @@ def resolve_parameters(consulta_id: str, question: str, llm_data: Dict[str, Any]
     """Devuelve (parámetros, errores) de una consulta, validados contra los catálogos."""
     llm_data = llm_data or {}
     if consulta_id == "C1":
-        perfil = _resolve_profile(question, llm_data, session_profile, catalog.PERFIL_CLAVES)
-        errors = catalog.validate_profile(perfil)
+        perfil = _resolve_profile(question, llm_data, session_profile, profiles.PERFIL_CLAVES)
+        errors = profiles.validate_profile(perfil)
         if not perfil:
             errors = ["No hay un perfil en sesión. Selecciona un perfil de los resultados o descríbelo en la pregunta."]
         return {"perfil": perfil}, errors
     if consulta_id == "C4":
-        perfil = _resolve_profile(question, llm_data, session_profile, catalog.PERFIL_CLAVES_COMPARTIDAS)
-        errors = catalog.validate_profile(perfil, required=catalog.PERFIL_CLAVES_COMPARTIDAS)
+        perfil = _resolve_profile(question, llm_data, session_profile, profiles.PERFIL_CLAVES_COMPARTIDAS)
+        errors = profiles.validate_profile(perfil, required=profiles.PERFIL_CLAVES_COMPARTIDAS)
         if not perfil:
             errors = ["No hay un perfil en sesión. Indica producto, canal y rango de edad, o selecciona un perfil."]
         return {"perfil": perfil}, errors
     if consulta_id == "C2":
         params = _resolve_c2(question, llm_data)
-        return params, [] if params else ["No identifiqué la variable. Usa una de: " + ", ".join(catalog.VARIABLES_ENTRADA) + "."]
+        return params, [] if params else ["No identifiqué la variable. Usa una de: " + ", ".join(profiles.VARIABLES_ENTRADA) + "."]
     if consulta_id == "C3":
         params = _resolve_c3(question, llm_data)
         return params, [] if params else ["Para comparar necesito dos valores de una misma dimensión del catálogo (por ejemplo, dos productos o dos canales)."]
@@ -287,8 +287,8 @@ def resolve_parameters(consulta_id: str, question: str, llm_data: Dict[str, Any]
         params = _resolve_c5(question, llm_data)
         if not params:
             return {}, ["Indica la vintage (mes de booking) en formato AAAAMM, por ejemplo 202506."]
-        if not catalog.is_valid_vintage(params["vintage"]):
-            return params, [f"La vintage {params['vintage']} está fuera del rango de los datos ({catalog.VINTAGE_MIN} a {catalog.VINTAGE_MAX})."]
+        if not profiles.is_valid_vintage(params["vintage"]):
+            return params, [f"La vintage {params['vintage']} está fuera del rango de los datos ({profiles.VINTAGE_MIN} a {profiles.VINTAGE_MAX})."]
         return params, []
     if consulta_id == "C6":
         if not session_batch:

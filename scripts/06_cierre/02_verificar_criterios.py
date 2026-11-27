@@ -81,21 +81,41 @@ def check_datos(config: dict) -> Dict[str, str]:
             "evidencia": f"{rel(validacion)}; rechazo de inválidos en extremo a extremo: {'ok' if e2e_ok else 'falla'}."}
 
 
-def check_metadata(config: dict, name: str, rule) -> Dict[str, str]:
-    meta = model_metadata(config, name)
-    if meta is None:
-        return {"estado": PENDIENTE, "evidencia": f"No hay modelo {name.upper()} publicado (models/{name}/actual.json; Fase 2)."}
-    ok, detail = rule(meta.get("metricas", meta.get("metrics", {})))
-    return {"estado": CUMPLE if ok else NO_CUMPLE, "evidencia": f"models/{name}/…/metadata.json: {detail}"}
-
-
-def check_report(config: dict, folder: str, name: str, fase: str) -> Dict[str, str]:
+def check_report(config: dict, folder: str, name: str, fase: str, column: str = "cumple") -> Dict[str, str]:
+    """Estado según un reporte CSV de una fase: cumple si la columna booleana `column` es True en todas las filas."""
     path = get_path(config, "reports_dir") / folder / name
     if not path.exists():
-        return {"estado": PENDIENTE, "evidencia": f"Falta reports/{folder}/{name} ({fase})."}
+        return {"estado": PENDIENTE, "evidencia": f"Falta reports/{folder}/{name} ({fase}; los reportes no van a git: "
+                                                  "corre la fase en esta máquina)."}
     df = read_csv(path)
-    ok = "cumple" in df.columns and df["cumple"].astype(bool).all()
-    return {"estado": CUMPLE if ok else NO_CUMPLE, "evidencia": f"{rel(path)}"}
+    ok = column in df.columns and df[column].astype(bool).all()
+    return {"estado": CUMPLE if ok else NO_CUMPLE, "evidencia": f"{rel(path)} (columna {column})"}
+
+
+def check_s1(config: dict) -> Dict[str, str]:
+    """S1: el criterio es sobre el XGBoost; si Luis publicó la línea base, el criterio no se cumple."""
+    meta = model_metadata(config, "s1")
+    if meta is None:
+        return {"estado": PENDIENTE, "evidencia": "No hay modelo S1 publicado (models/s1/actual.json; Fase 2)."}
+    if meta.get("tipo_modelo") == "base_simple":
+        x = meta.get("decision", {}).get("xgboost_evaluado", {})
+        return {"estado": NO_CUMPLE, "evidencia": f"El XGBoost {x.get('version')} no superó la línea base (mejora de MAE "
+                f"{x.get('mejora', float('nan')):.1%}; se pedía ≥ 10%). Publicada la línea base simple por decisión de "
+                "Luis (models/s1/…/metadata.json). S2 = cuentas × S1 es exacto (tests/test_s2.py)."}
+    c = meta.get("criterio", {})
+    return {"estado": CUMPLE if c.get("aprobado") else NO_CUMPLE,
+            "evidencia": f"models/s1/{meta['version']}/metadata.json: {c.get('regla')} (mejora {c.get('mejora')})."}
+
+
+def check_s3(config: dict) -> Dict[str, str]:
+    meta = model_metadata(config, "s3")
+    if meta is None:
+        return {"estado": PENDIENTE, "evidencia": "No hay modelo S3 publicado (models/s3/actual.json; Fase 2)."}
+    c = meta.get("criterio", {})
+    detail = ", ".join(f"{k}={v}" for k, v in c.get("resultado", {}).items())
+    return {"estado": CUMPLE if c.get("aprobado") else NO_CUMPLE,
+            "evidencia": f"models/s3/{meta['version']}/metadata.json: {detail}. Nota: AUC, KS y Gini se comparan contra "
+                         "el GLM con 'no peor que' (regla de la Fase 2)."}
 
 
 def check_asistente(config: dict) -> Dict[str, str]:
@@ -128,10 +148,12 @@ def check_usabilidad() -> Dict[str, str]:
     if not path.exists():
         return {"estado": PENDIENTE, "evidencia": "Falta docs/prueba_usabilidad.md."}
     text = path.read_text(encoding="utf-8")
-    if "RESULTADO: CUMPLE" in text:
-        return {"estado": CUMPLE, "evidencia": rel(path)}
-    if "RESULTADO: NO CUMPLE" in text:
-        return {"estado": NO_CUMPLE, "evidencia": rel(path)}
+    # Solo cuenta una línea que sea exactamente "RESULTADO: CUMPLE" o "RESULTADO: NO CUMPLE"
+    # (las instrucciones del documento mencionan ambos textos entre comillas invertidas).
+    import re
+    found = re.findall(r"^RESULTADO: (CUMPLE|NO CUMPLE)\s*$", text, flags=re.M)
+    if found:
+        return {"estado": CUMPLE if found[-1] == "CUMPLE" else NO_CUMPLE, "evidencia": rel(path)}
     return {"estado": PENDIENTE, "evidencia": f"{rel(path)}: protocolo listo; faltan las tres sesiones con personas."}
 
 
@@ -143,18 +165,17 @@ def check_despliegue(config: dict) -> Dict[str, str]:
 
 
 def build(config: dict) -> pd.DataFrame:
-    s1_rule = lambda m: (m.get("mae_mejora_vs_base", 0) >= 0.10, f"mejora de MAE {m.get('mae_mejora_vs_base')}")
-    s3_rule = lambda m: (0.95 <= m.get("razon_obs_pred", 0) <= 1.05, f"razón observado/predicho {m.get('razon_obs_pred')}")
+    folder = "03_estrategia_y_explicabilidad"
     rows: List[Dict[str, str]] = [
         {"area": "Datos", "criterio": "CSV validado con errores legibles; ningún inválido llega a los modelos", **check_datos(config)},
-        {"area": "S1 y S2", "criterio": "MAE de S1 ≥ 10% menor que la línea base; S2 = cuentas × S1", **check_metadata(config, "s1", s1_rule)},
-        {"area": "S3", "criterio": "AUC, KS y Gini sobre la línea base; razón obs/pred 0.95–1.05", **check_metadata(config, "s3", s3_rule)},
+        {"area": "S1 y S2", "criterio": "MAE de S1 ≥ 10% menor que la línea base; S2 = cuentas × S1", **check_s1(config)},
+        {"area": "S3", "criterio": "AUC, KS y Gini sobre la línea base; razón obs/pred 0.95–1.05", **check_s3(config)},
         {"area": "S4", "criterio": "Acuerdo de signo ≥ 70%; solo sugiere con intervalo sin cero y métodos de acuerdo",
-         **check_report(config, "03_estrategia_y_explicabilidad", "s4_criterios.csv", "Fase 3")},
+         **check_report(config, folder, "s4_concordancia.csv", "Fase 3, 04_s4_sugerencia_y_validacion.py")},
         {"area": "Consistencia", "criterio": "Reglas cumplidas en el 100% de las filas de prueba",
-         **check_report(config, "03_estrategia_y_explicabilidad", "consistencia_criterios.csv", "Fase 3")},
+         **check_report(config, folder, "consistencia_reglas.csv", "Fase 3, 05_reglas_consistencia.py", "cumple_100")},
         {"area": "SHAP", "criterio": "Aditividad con tolerancia 0.0001 en los tres niveles",
-         **check_report(config, "03_estrategia_y_explicabilidad", "aditividad.csv", "Fase 3")},
+         **check_report(config, folder, "shap_aditividad.csv", "Fase 3, 10_verificar_aditividad.py", "pasa")},
         {"area": "Asistente", "criterio": "Intención ≥ 90%; 0 cifras sin respaldo; abstención ≥ 95%; inyección 100%; latencia ≤ 20 s",
          **check_asistente(config)},
         {"area": "Usabilidad", "criterio": "Tres personas sin formación técnica completan el flujo en ≤ 10 min sin ayuda", **check_usabilidad()},

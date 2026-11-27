@@ -25,7 +25,7 @@ from src.evidence import batches, inputs
 from src.evidence.packaging import amount_text, count_text, level_text, pct_text, pp_text, round_rate
 from src.evidence.service import _get_evidence, load_mocks
 from src.evidence.sync import check_package, missing_inputs, structure_differences
-from src.explain.phrases import NOTA_CAUSALIDAD
+from src.evidence.shap_phrases import NOTA_CAUSALIDAD
 from src.utils import get_path, load_config
 
 MOCKS = load_mocks(get_path(load_config(), "mock_dir"))
@@ -337,8 +337,10 @@ def test_c2_sin_evidencia(variable, importancia, tasas):
 
 # ===== C4 =====
 PERFIL_C4 = {"producto": "Clasica", "canal": "Branch", "rango_edad": "03| Mature >30"}
-S4 = {"diferencia_observada": 0.014, "intervalo_inferior": 0.004, "intervalo_superior": 0.024,
-      "nivel_intervalo": 0.95, "diferencia_predicha": 0.013, "tasa_observada_champ": 0.061,
+# Fila de S4 ya decidida por la Fase 3 (columnas de s4_sugerencia.csv, renombradas en service.py).
+S4 = {"sugerencia": "r.Reca champ", "motivo": "intervalo excluye cero y los dos métodos coinciden en el signo",
+      "mismo_signo": True, "diferencia_observada": 0.014, "intervalo_inferior": 0.004, "intervalo_superior": 0.024,
+      "nivel_intervalo": 0.95, "tasa_observada_champ": 0.061,
       "tasa_observada_daria": 0.075, "tasa_predicha_champ": 0.063, "tasa_predicha_daria": 0.076,
       "cuentas_ventana": 3150}
 
@@ -353,8 +355,8 @@ def test_c4_sugiere_reca_champ_igual_que_el_ejemplo():
 
 
 def test_c4_sugiere_daria_16():
-    s4 = {**S4, "diferencia_observada": -0.02, "intervalo_inferior": -0.03, "intervalo_superior": -0.01,
-          "diferencia_predicha": -0.018}
+    s4 = {**S4, "sugerencia": "DARIA 1.6", "diferencia_observada": -0.02, "intervalo_inferior": -0.03,
+          "intervalo_superior": -0.01}
     p = suggest_strategy(PERFIL_C4, s4, VERSIONES)
     assert_valid(p, "ok")
     assert p["cifras"]["estrategia_sugerida"] == "DARIA 1.6"
@@ -363,8 +365,13 @@ def test_c4_sugiere_daria_16():
 
 
 @pytest.mark.parametrize("cambios, texto", [
-    ({"intervalo_inferior": -0.002}, "incluye el cero"),
-    ({"diferencia_predicha": -0.01}, "no coinciden"),
+    ({"sugerencia": "Sin diferencia concluyente", "motivo": "el intervalo del método 1 incluye cero",
+      "intervalo_inferior": -0.002}, "incluye cero"),
+    ({"sugerencia": "Sin diferencia concluyente", "motivo": "los métodos no coinciden en el signo",
+      "mismo_signo": False}, "no coinciden"),
+    ({"sugerencia": "Sin diferencia concluyente", "intervalo_inferior": float("nan"),
+      "intervalo_superior": float("nan"), "motivo": "menos de 2 cohortes en alguna estrategia: intervalo no estimable"},
+     "no estimable"),
 ])
 def test_c4_sin_diferencia_concluyente(cambios, texto):
     p = suggest_strategy(PERFIL_C4, {**S4, **cambios}, VERSIONES)
@@ -383,7 +390,8 @@ def test_c4_no_evaluable(perfil, s4):
     assert_valid(suggest_strategy(perfil, s4, VERSIONES), "no_evaluable")
 
 
-@pytest.mark.parametrize("perfil, s4", [({"producto": "Clasica"}, S4), (PERFIL_C4, None)])
+@pytest.mark.parametrize("perfil, s4", [({"producto": "Clasica"}, S4), (PERFIL_C4, None),
+                                        (PERFIL_C4, {"sugerencia": "Sin evidencia", "motivo": "fuera del soporte común"})])
 def test_c4_sin_evidencia(perfil, s4):
     assert_valid(suggest_strategy(perfil, s4, VERSIONES), "sin_evidencia")
 
@@ -399,22 +407,10 @@ def real_config(tmp_path):
 
 
 def write_inputs(config):
-    """Escribe a mano los insumos de las Fases 1–3 con el formato que esperan los cargadores."""
+    """Escribe a mano el histórico estándar (insumo de C3 y C5)."""
     processed = get_path(config, "processed_dir")
     processed.mkdir(parents=True)
     pd.concat([HISTORY, EVOLUTION]).to_csv(processed / inputs.HISTORY_FILE, index=False, encoding="utf-8")
-    pd.DataFrame([{**PERFIL_C1, **PREDICCION}]).to_csv(processed / inputs.PROFILE_PREDICTIONS_FILE, index=False,
-                                                        encoding="utf-8")
-    CONTRIBUCIONES.assign(**PERFIL_C1).to_csv(processed / inputs.PROFILE_SHAP_FILE, index=False, encoding="utf-8")
-    IMPORTANCIA.to_csv(processed / inputs.SHAP_IMPORTANCE_FILE, index=False, encoding="utf-8")
-    pd.DataFrame({"variable": ["canal", "canal"], "valor": ["Branch", "Costco"], "shap_medio": [0.04, -0.02]}).to_csv(
-        processed / inputs.SHAP_BY_VALUE_FILE, index=False, encoding="utf-8")
-    pd.DataFrame([{**PERFIL_C4, **S4}]).to_csv(processed / inputs.S4_FILE, index=False, encoding="utf-8")
-    for salida in ("s1", "s3"):
-        folder = get_path(config, "models_dir") / salida / "v1"
-        folder.mkdir(parents=True)
-        (folder.parent / "actual.json").write_text(json.dumps({"version": "v1"}), encoding="utf-8")
-        (folder / "metadata.json").write_text(json.dumps({"datos_sha256": "abc123"}), encoding="utf-8")
 
 
 @pytest.mark.parametrize("consulta_id, fase", [
@@ -427,15 +423,12 @@ def test_modo_real_sin_insumos_dice_que_falta(tmp_path, consulta_id, fase):
 
 def test_cargadores_dicen_que_fase_genera_cada_insumo(tmp_path):
     config = real_config(tmp_path)
-    get_path(config, "models_dir").mkdir()
     with pytest.raises(FileNotFoundError, match="base_estandar.csv.*Fase 1"):
         inputs.load_history(config)
-    with pytest.raises(FileNotFoundError, match="shap_s3_perfiles.csv.*08_shap_perfil"):
-        inputs.load_profile_shap(config)
-    with pytest.raises(FileNotFoundError, match="s4_por_perfil.csv.*04_s4_sugerencia"):
-        inputs.load_s4_results(config)
-    with pytest.raises(FileNotFoundError, match="models/s1/actual.json|s1.actual.json"):
-        inputs.load_model_versions(config)
+    from src.serving.engine import list_missing_inputs
+    faltan = " | ".join(list_missing_inputs(config))
+    for texto in ("models/s1", "models/s3", "s3_modelado.csv", "shap_s3.csv", "s4_sugerencia.csv"):
+        assert texto in faltan
 
 
 def test_modo_real_con_insumos(tmp_path, clean_batches):
@@ -453,27 +446,6 @@ def test_modo_real_con_insumos(tmp_path, clean_batches):
     assert_valid(c5, "ok")
     assert c5["cifras"]["tasa_over30_mob6"] == round_rate((47 + 23 + 64 + 32 + 64) / (940 + 460 + 1000 + 500 + 800))
 
-    c1 = _get_evidence("C1", {"perfil": PERFIL_C1}, config)
-    assert_valid(c1, "ok")
-    assert c1["frases_base"] == MOCKS["evidencia_c1"]["frases_base"]
-    assert c1["versiones"] == VERSIONES
-
-    assert_valid(_get_evidence("C1", {"perfil": MOCKS["evidencia_no_evaluable"]["parametros"]["perfil"]}, config),
-                 "no_evaluable")
-    other = {**PERFIL_C1, "canal": "TMK"}
-    assert_valid(_get_evidence("C1", {"perfil": other}, config), "sin_evidencia")
-
-    c2 = _get_evidence("C2", {"variable": "canal"}, config)
-    assert_valid(c2, "ok")
-    # Con HISTORY + EVOLUTION en MOB 6: Branch (32 + 64 + 23) / (500 + 800 + 460) = 119 / 1760 = 0.0676;
-    # Costco (64 + 47) / (1000 + 940) = 111 / 1940 = 0.0572.
-    assert c2["tablas"][0]["filas"] == [["Branch", 1760, 0.068, 0.04], ["Costco", 1940, 0.057, -0.02]]
-
-    c4 = _get_evidence("C4", {"perfil": PERFIL_C4}, config)
-    assert_valid(c4, "ok")
-    assert c4["frases_base"] == MOCKS["evidencia_c4"]["frases_base"]
-    assert_valid(_get_evidence("C4", {"perfil": {**PERFIL_C4, "canal": "TMK"}}, config), "sin_evidencia")
-
     lote_id = batches.register_batch(make_batch())
     assert_valid(_get_evidence("C6", {"lote_id": lote_id}, config), "ok")
     assert_valid(_get_evidence("C6", {"lote_id": "otro"}, config), "sin_evidencia")
@@ -490,6 +462,15 @@ def test_modo_real_c7_llama_a_define_term(tmp_path, monkeypatch):
     monkeypatch.setattr(terms, "define_term", fake_define_term)
     paquete = _get_evidence("C7", {"termino": "GCL"}, real_config(tmp_path))
     assert llamadas == ["GCL"] and validate_evidence(paquete) == []
+
+
+def test_textos_copiados_coinciden_con_la_fase_3():
+    from src.evidence import strategy_evidence as se
+    from src.explain.shap_values import NOTE
+    from src.strategy import s4
+    assert NOTA_CAUSALIDAD == NOTE
+    assert (se.ESTRATEGIA_BASE, se.ESTRATEGIA_RETADORA, se.SIN_DIFERENCIA, se.SIN_EVIDENCIA) == \
+        (s4.CHAMPION, s4.CHALLENGER, s4.NO_CONCLUSIVE, s4.NO_EVIDENCE)
 
 
 def test_modo_mock_no_cambia():

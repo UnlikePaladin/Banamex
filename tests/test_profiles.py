@@ -1,11 +1,11 @@
-"""Pruebas de src/data/catalog.py: coinciden con el diccionario y las reglas funcionan."""
+"""Pruebas de src/data/profiles.py: coinciden con el diccionario y las reglas funcionan."""
 
 import re
 
 import pandas as pd
 import pytest
 
-from src.data import catalog
+from src.data import profiles
 from src.utils import get_path, load_config
 
 
@@ -26,33 +26,26 @@ def _lists(text: str) -> list:
 
 
 def test_catalogos_coinciden_con_diccionario(dictionary):
-    assert _lists(dictionary["PRODUCT"]) == [catalog.PRODUCTOS]
-    assert _lists(dictionary["CHANNEL"]) == [catalog.CANALES]
-    assert _lists(dictionary["AGE_TAG"]) == [catalog.RANGOS_EDAD]
-    assert _lists(dictionary["STRATEGY_SEGMENT"]) == [catalog.SEGMENTOS["Recalibration"], catalog.SEGMENTOS["DARIA"]]
-    assert _lists(dictionary["SCORE_TAG"]) == [catalog.SCORES["Recalibration"], catalog.SCORES["DARIA"]]
+    assert _lists(dictionary["PRODUCT"]) == [profiles.PRODUCTOS]
+    assert _lists(dictionary["CHANNEL"]) == [profiles.CANALES]
+    assert _lists(dictionary["AGE_TAG"]) == [profiles.RANGOS_EDAD]
+    assert _lists(dictionary["STRATEGY_SEGMENT"]) == [profiles.SEGMENTOS["Recalibration"], profiles.SEGMENTOS["DARIA"]]
+    assert _lists(dictionary["SCORE_TAG"]) == [profiles.SCORES["Recalibration"], profiles.SCORES["DARIA"]]
 
 
 def test_vintages_y_madurez():
-    vs = catalog.vintages()
+    vs = profiles.vintages()
     assert vs[0] == 202401 and vs[-1] == 202609 and len(vs) == 33
-    assert catalog.max_mob(202401) == 32 and catalog.max_mob(202608) == 1 and catalog.max_mob(202609) == 0
-    maduras = [v for v in vs if catalog.is_mature(v)]
-    assert len(maduras) == 27 and maduras[-1] == catalog.VINTAGE_MADURA_MAX
+    assert profiles.max_mob(202401) == 32 and profiles.max_mob(202608) == 1 and profiles.max_mob(202609) == 0
+    maduras = [v for v in vs if profiles.is_mature(v)]
+    assert len(maduras) == 27 and maduras[-1] == 202603
 
 
 def test_estrategia_por_vintage():
-    assert catalog.strategies_for_vintage(202405) == ["14.Recalibration 1.0"]
-    assert catalog.strategies_for_vintage(202511) == ["r.Reca champ", "DARIA 1.6"]
-    assert catalog.strategies_for_vintage(202609) == ["r.Reca champ", "DARIA 2.0"]
-    assert catalog.strategies_for_vintage(202312) == []
-
-
-def test_posicion_score_y_edad():
-    assert catalog.score_position("<130", "Recalibration") == 0.0
-    assert catalog.score_position("190+", "Recalibration") == 1.0
-    assert catalog.score_position("e.170-174", "DARIA") == 0.5
-    assert [catalog.age_ordinal(a) for a in catalog.RANGOS_EDAD] == [1, 2, 3]
+    assert profiles.strategies_for_vintage(202405) == ["14.Recalibration 1.0"]
+    assert profiles.strategies_for_vintage(202511) == ["r.Reca champ", "DARIA 1.6"]
+    assert profiles.strategies_for_vintage(202609) == ["r.Reca champ", "DARIA 2.0"]
+    assert profiles.strategies_for_vintage(202312) == []
 
 
 PERFIL_OK = {
@@ -62,8 +55,8 @@ PERFIL_OK = {
 
 
 def test_perfil_valido():
-    assert catalog.validate_profile(PERFIL_OK) == []
-    assert catalog.validate_profile({**PERFIL_OK, "vintage": 202512, "cuentas_planeadas": 100}) == []
+    assert profiles.validate_profile(PERFIL_OK) == []
+    assert profiles.validate_profile({**PERFIL_OK, "vintage": 202512, "cuentas_planeadas": 100}) == []
 
 
 @pytest.mark.parametrize("cambio, texto", [
@@ -76,11 +69,11 @@ def test_perfil_valido():
     ({"canal": None}, "Falta 'canal'"),
 ])
 def test_perfil_invalido(cambio, texto):
-    errores = catalog.validate_profile({**PERFIL_OK, **cambio})
+    errores = profiles.validate_profile({**PERFIL_OK, **cambio})
     assert any(texto in e for e in errores), errores
 
 
 def test_espacios_al_final_se_normalizan():
     perfil = {**PERFIL_OK, "estrategia": "DARIA 1.6", "segmento_estrategia": "AAC Off Us Non-Payroll ",
               "rango_score": "a.<=154"}
-    assert catalog.validate_profile(perfil) == []
+    assert profiles.validate_profile(perfil) == []

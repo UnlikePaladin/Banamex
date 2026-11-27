@@ -18,12 +18,20 @@ from src.evidence.contract import validate_evidence
 from src.evidence.service import load_mocks
 from src.utils import get_path
 
-# Cargadores que necesita cada consulta (C6 usa el lote en memoria y C7 el índice de Chroma).
+def _require_phase_artifacts(config: Dict[str, Any]) -> None:
+    """Lanza FileNotFoundError si faltan modelos o tablas de las Fases 2 y 3 (src/serving/engine.py)."""
+    from src.serving.engine import list_missing_inputs
+    missing = list_missing_inputs(config)
+    if missing:
+        raise FileNotFoundError("Faltan artefactos de las Fases 1–3: " + "; ".join(missing))
+
+
+# Insumos que necesita cada consulta (C6 usa el lote en memoria y C7 el índice de Chroma).
 INPUTS_BY_QUERY: Dict[str, List[Callable[[Dict[str, Any]], Any]]] = {
-    "C1": [inputs.load_model_versions, inputs.load_profile_predictions, inputs.load_profile_shap],
-    "C2": [inputs.load_model_versions, inputs.load_shap_importance, inputs.load_shap_by_value, inputs.load_history],
+    "C1": [_require_phase_artifacts],
+    "C2": [_require_phase_artifacts, inputs.load_history],
     "C3": [inputs.load_history],
-    "C4": [inputs.load_model_versions, inputs.load_s4_results],
+    "C4": [_require_phase_artifacts],
     "C5": [inputs.load_history],
     "C6": [],
     "C7": [],

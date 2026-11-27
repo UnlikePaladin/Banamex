@@ -29,14 +29,14 @@ from api import schemas
 from api.backend import ModelsNotPublished, make_predictor, observed_vs_predicted, published_models
 from src.assistant.chat import answer
 from src.assistant.llm import get_settings, make_ollama_llm, model_is_available, LLMUnavailable
-from src.data import catalog, validation
+from src.data import profiles, upload
 from src.evidence import get_evidence
 from src.evidence.batches import get_batch, register_batch
 from src.utils import load_config
 
 logger = logging.getLogger("banamex.api")
 
-PLANTILLA_COLUMNAS = ["id_perfil"] + catalog.PERFIL_CLAVES + ["vintage", "cuentas_planeadas"]
+PLANTILLA_COLUMNAS = ["id_perfil"] + profiles.PERFIL_CLAVES + ["vintage", "cuentas_planeadas"]
 
 
 def _clean_records(df: pd.DataFrame) -> List[Dict[str, Any]]:
@@ -100,14 +100,14 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
 
     def validate_bytes(data: bytes, tipo: str):
         """Lee y valida un CSV; devuelve (tabla limpia o None, ValidacionRespuesta)."""
-        df, findings = validation.read_csv_bytes(data, max_mb=max_mb)
+        df, findings = upload.read_csv_bytes(data, max_mb=max_mb)
         clean, dropped, rows = None, [], 0
         if df is not None:
             rows = len(df)
-            fn = validation.validate_profiles if tipo == "perfiles" else validation.validate_history
+            fn = upload.validate_profiles if tipo == "perfiles" else upload.validate_history
             clean, more, dropped = fn(df)
             findings += more
-        blocking = validation.has_blocking(findings)
+        blocking = upload.has_blocking(findings)
         if not blocking and tipo == "perfiles" and clean is not None and len(clean) > max_profiles:
             findings.append({"regla": "demasiados_perfiles", "severidad": "bloqueante", "fila": None, "columna": None,
                              "que_fallo": f"El archivo trae {len(clean):,} perfiles; el máximo por lote es {max_profiles:,}.",
@@ -131,9 +131,9 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
                                            resumen=_summary(results), simulado=predictor.simulado,
                                            aviso=aviso_simulado)
 
-    def check_profile(perfil: schemas.PerfilEntrada, required=catalog.PERFIL_CLAVES) -> Dict[str, Any]:
-        data = {k: catalog.normalize_value(v) for k, v in perfil.model_dump().items()}
-        errors = catalog.validate_profile(data, required=required)
+    def check_profile(perfil: schemas.PerfilEntrada, required=profiles.PERFIL_CLAVES) -> Dict[str, Any]:
+        data = {k: profiles.normalize_value(v) for k, v in perfil.model_dump().items()}
+        errors = profiles.validate_profile(data, required=required)
         if errors:
             raise HTTPException(422, detail=" ".join(errors))
         return data

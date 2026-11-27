@@ -13,7 +13,7 @@ Plataforma **local** que, para un perfil de adquisición de tarjetas de crédito
 
 Cada resultado se explica con SHAP y se puede consultar en lenguaje natural con un asistente (RAG + Ollama) que **solo redacta sobre cifras ya calculadas**. No aprueba ni rechaza créditos, no predice por cliente individual y no afirma causalidad. Los datos del proyecto son una **base sintética**.
 
-**Estado:** infraestructura lista (Fases 0 y 0b). Con datos y modelos **simulados** ya funcionan el asistente (Fase 5B), la API y la interfaz (Fase 4), la base documental y la evidencia de definiciones C7 (Fase 5A) y las pruebas de extremo a extremo (Fase 6). Faltan los datos y modelos reales (Fases 1–3, Luis); hasta entonces `prediction_mode` y `evidence_mode` siguen en `"mock"` y la interfaz lo avisa. El avance detallado está en [PLAN.md](PLAN.md) y las reglas del proyecto en [CLAUDE.md](CLAUDE.md).
+**Estado:** infraestructura lista (Fases 0 y 0b). Fase 1 (datos) terminada: base validada, datasets de S1 y S3 y decisiones en [docs/datos_fase1.md](docs/datos_fase1.md). Fase 2 (modelos) terminada: S3 publicado (XGBoost calibrado) y S1 publicado como línea base simple, porque su XGBoost no cumplió el criterio; S2 = cuentas × S1. Fichas en [docs/fichas/](docs/fichas/). Fase 3 (S4, consistencia y SHAP) hecha, pendiente de revisión. Fases 4–6 (API, interfaz, evidencia, asistente y cierre) funcionan en modo simulado y ya se conectan a los modelos reales con `prediction_mode` y `evidence_mode` = `"real"` en `configs/config.json` (los binarios de los modelos y los reportes no van a git: hay que correr las Fases 1–3 en cada máquina). El avance detallado está en [PLAN.md](PLAN.md) y las reglas del proyecto en [CLAUDE.md](CLAUDE.md).
 
 ---
 
@@ -111,7 +111,7 @@ python -m pytest
 | `scripts/04_app_api/`, `06_cierre/` | Lanzadores de API y app; cierre | Ambos | Sí |
 | `src/data`, `features`, `models`, `strategy`, `consistency`, `explain`, `evidence`, `rag` | Lógica de datos, modelos y evidencia | Luis | Sí |
 | `src/assistant/` | Lógica del agente | Ernesto | Sí |
-| `src/utils/` | Configuración y semilla | Ambos | Sí |
+| `src/utils/` | Configuración, semilla y estilo común de gráficas | Ambos | Sí |
 | `models/` | Modelos entrenados | Luis | Solo `metadata.json` y `actual.json` |
 | `reports/` | Tablas (CSV) y gráficas (HTML) generadas | Los scripts | **No** |
 | `api/`, `app/` | Servicios FastAPI e interfaz Streamlit | Ambos | Sí |
@@ -175,19 +175,34 @@ Siempre desde la **raíz del repo** y con el entorno activado.
 
 ## 7. Tabla de scripts
 
-Los scripts de las Fases 1–3 todavía no existen (están planeados en [PLAN.md](PLAN.md)); los de las Fases 4–6 sí.
+Los scripts de todas las fases ya existen.
 
 | Script | Qué hace | Lee | Escribe | Quién |
 |---|---|---|---|---|
 | `scripts/run_fase.py` | Corre en orden los scripts de una fase | `scripts/<fase>/` | Resumen en la terminal | Ambos |
 | `scripts/_plantilla.py` | Plantilla para scripts nuevos | — | — | Ambos |
-| `01_datos/01_carga_y_diccionario.py` | Carga el CSV, estandariza columnas, catálogos | CSV de datos, diccionario | `column_map.json`, `base_estandar.csv` | Luis |
-| `01_datos/02_validacion_contrato.py` | Valida el contrato de datos | `base_estandar.csv` | `reports/01_datos/validacion.csv` | Luis |
-| `01_datos/03_exploracion_cohortes.py` | Descripción de cohortes | `base_estandar.csv` | Tablas y gráficas en `reports/01_datos/` | Luis |
-| `01_datos/04_madurez_y_curvas.py` | Madurez a 6 meses y datasets de modelado | `base_estandar.csv` | `s1_dataset.csv`, `s3_dataset.csv` | Luis |
-| `01_datos/05_balance_entre_estrategias.py` | Balance de perfiles en la ventana aleatoria | `base_estandar.csv` | `reports/01_datos/balance_estrategias.csv` | Luis |
-| `02_modelos_prediccion/00` a `06` | Variables, partición, líneas base y XGBoost de S1 y S3, S2, resumen | Datasets de modelado | `models/s1/`, `models/s3/`, `reports/`, `docs/fichas/` | Luis |
-| `03_estrategia_y_explicabilidad/01` a `10` | S4, reglas de consistencia y SHAP | Modelos y datasets | `reports/`, `src/strategy/`, `src/consistency/`, `src/explain/` | Luis |
+| `01_datos/01_carga_y_diccionario.py` | Carga el CSV (nombres reales o alias `dummiN`), quita espacios a las categorías y verifica `src/data/catalog.py` contra el diccionario | CSV de datos, diccionario | `data/contracts/column_map.json`, `data/processed/base_estandar.csv`, `reports/01_datos/carga_*.csv` | Luis |
+| `01_datos/02_validacion_contrato.py` | Valida el contrato de datos (sale con código 1 si hay fallas bloqueantes); comprueba qué columnas son acumuladas | `base_estandar.csv` (o `--entrada`) | `reports/01_datos/validacion.csv`, `columnas_acumuladas.csv`, `poblacion_columnas.csv` | Luis |
+| `01_datos/03_exploracion_cohortes.py` | Cuentas por vintage, estrategia y segmento; producto, canal, score y edad; filas por MOB | `base_estandar.csv` | `reports/01_datos/exploracion_*.csv` y `graficas/exploracion_*.html` | Luis |
+| `01_datos/04_madurez_y_curvas.py` | Madurez a 6 meses, curvas de Over30, `OVER30ACCTS > ENRACCTS` en MOB 6 y datasets de modelado | `base_estandar.csv` | `data/processed/s1_dataset.csv`, `s3_dataset.csv`; `reports/01_datos/madurez_vintages.csv`, `curvas_*.csv`, `over30_mayor_enr_mob6.csv` y gráficas | Luis |
+| `01_datos/05_balance_entre_estrategias.py` | Balance de perfiles r.Reca champ vs. DARIA 1.6 en 202511–202607, asignación por vintage y estrategias evaluables | `base_estandar.csv` | `reports/01_datos/balance_estrategias.csv`, `balance_asignacion_por_vintage.csv`, `estrategias_evaluables.csv` y gráficas | Luis |
+| `02_modelos_prediccion/00_variables_y_particion.py` | Variables de entrada (`src/features/`), partición temporal por vintage y prueba de fuga | `s1_dataset.csv`, `s3_dataset.csv` | `data/processed/s1_modelado.csv`, `s3_modelado.csv`; `reports/02_modelos_prediccion/particion.csv` | Luis |
+| `02_modelos_prediccion/01_s1_linea_base.py` | Líneas base de S1: media por producto × score y GLM Gamma | `s1_modelado.csv` | `reports/02_modelos_prediccion/s1_linea_base_*.csv` | Luis |
+| `02_modelos_prediccion/02_s1_xgboost.py` | XGBoost de S1 (log de la línea, Optuna); publica solo si el MAE de prueba es ≥ 10% menor que el de la base simple (si no, sale con código 1) | `s1_modelado.csv`, métricas de la base | `models/s1/<versión>/`, `models/s1/actual.json`, `reports/02_modelos_prediccion/s1_*.csv` y gráficas | Luis |
+| `02_modelos_prediccion/03_s2_monto_total.py` | S2 = cuentas planeadas × S1 (`src/models/s2.py`), con comprobación de exactitud; requiere S1 publicado | Modelo S1, `s1_modelado.csv` | `reports/02_modelos_prediccion/s2_monto_total.csv` | Luis |
+| `02_modelos_prediccion/04_s3_linea_base.py` | Líneas base de S3: tasa por score × producto y GLM binomial | `s3_modelado.csv` | `reports/02_modelos_prediccion/s3_linea_base_*.csv` | Luis |
+| `02_modelos_prediccion/05_s3_xgboost.py` | XGBoost de S3 (etiqueta fraccional, monótono en el score, Optuna, Platt en validación); publica si cumple los criterios | `s3_modelado.csv`, métricas de la base | `models/s3/<versión>/`, `models/s3/actual.json`, `reports/02_modelos_prediccion/s3_*.csv` y gráficas | Luis |
+| `02_modelos_prediccion/06_resumen_modelos.py` | Tabla resumen y fichas de S1 y S3, generadas desde `metadata.json` | Metadata y comparaciones | `reports/02_modelos_prediccion/resumen_modelos.csv`, `docs/fichas/ficha_s1.md`, `ficha_s3.md` | Luis |
+| `03_estrategia_y_explicabilidad/01_ventana_aleatoria.py` | Ventana aleatoria de S4, perfiles producto × canal × edad, soporte común y balance | `s3_dataset.csv` | `data/processed/s4_ventana.csv`; `reports/03_estrategia_y_explicabilidad/s4_perfiles.csv`, `s4_balance.csv` | Luis |
+| `03_estrategia_y_explicabilidad/02_s4_observado_bootstrap.py` | S4 método 1: diferencia observada DARIA 1.6 − r.Reca champ con intervalo bootstrap (semilla 42) | `s4_ventana.csv` | `reports/03_estrategia_y_explicabilidad/s4_metodo1_bootstrap.csv` y gráfica | Luis |
+| `03_estrategia_y_explicabilidad/03_s4_prediccion_escenarios.py` | S4 método 2: tasa predicha por S3 de las cohortes reales de cada estrategia, dejando fuera una vintage a la vez | `s4_ventana.csv`, `s3_modelado.csv`, modelo S3 | `data/processed/s4_ventana_predicha.csv`; `s4_metodo2_prediccion.csv` y gráfica | Luis |
+| `03_estrategia_y_explicabilidad/04_s4_sugerencia_y_validacion.py` | Regla de decisión de S4 y concordancia de signo entre métodos (≥ 70%) | Salidas de 01, 02 y 03 | `s4_sugerencia.csv`, `s4_concordancia.csv` y gráfica | Luis |
+| `03_estrategia_y_explicabilidad/05_reglas_consistencia.py` | Reglas de consistencia (S2, recorte de tasas, dominio, confianza, alerta Crítico, versiones) verificadas al 100% en prueba | Modelos S1 y S3, `s1_modelado.csv`, `s3_modelado.csv` | `consistencia_prueba.csv`, `consistencia_reglas.csv`, `consistencia_resumen.csv` | Luis |
+| `03_estrategia_y_explicabilidad/06_shap_global.py` | SHAP de S3 por variable original y descomposición exacta de S1 (producto × score); importancia global | Modelos S1 y S3, `s1_modelado.csv`, `s3_modelado.csv` | `data/processed/shap_s3.csv`, `shap_s1.csv`; importancia y gráficas en `reports/03_estrategia_y_explicabilidad/` | Luis |
+| `03_estrategia_y_explicabilidad/07_shap_segmento.py` | SHAP de S3 para un segmento (`--variable`, `--valor`) | `shap_s3.csv` | `shap_s3_segmento_*.csv` y gráficas | Luis |
+| `03_estrategia_y_explicabilidad/08_shap_perfil.py` | Cascada de un perfil (S1 por factores y S3 por SHAP), contribuciones y frases | Modelos S1 y S3 | `shap_s1_perfil_*`, `shap_s3_perfil_*` y gráficas | Luis |
+| `03_estrategia_y_explicabilidad/09_frases_lectura.py` | Frases de lectura por plantilla; verifica la nota y la ausencia de lenguaje causal | `shap_s3.csv`, `shap_s1.csv`, gráficas SHAP | `shap_s3_frases_prueba.csv`, `shap_s1_frases_prueba.csv`, `shap_verificacion_nota.csv` | Luis |
+| `03_estrategia_y_explicabilidad/10_verificar_aditividad.py` | Aditividad (base + Σ = salida, tolerancia 0.0001) en tres niveles: S3 contra la salida sin calibrar, S1 contra log(línea) | Modelos S1 y S3 | `shap_aditividad.csv` | Luis |
 | `04_app_api/run_api.py`, `run_app.py` | Lanzan la API (`api/`) y la interfaz (`app/`) solo en 127.0.0.1 | `configs/config.json`, modelos (o modo simulado) | — | Ambos |
 | `05a_evidencia_rag/01`–`03` | Valida y fragmenta `data/knowledge/`, indexa Chroma con embeddings locales, prueba la recuperación | `data/knowledge/` | `data/chroma/`, `reports/05a_evidencia_rag/` | Luis |
 | `05a_evidencia_rag/04`–`07` | Evidencia real C1–C6 y sincronización con `data/mock/` (necesitan las Fases 1–3) | Base estándar, SHAP, S4 | `reports/05a_evidencia_rag/` | Luis |

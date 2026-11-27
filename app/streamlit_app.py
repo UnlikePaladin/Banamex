@@ -22,7 +22,7 @@ from app.client import ApiClient, ApiError  # noqa: E402
 from app.glossary import (AVISO_APOYO, AVISO_SIMULADO, CONFIANZA_ICONO, GLOSARIO, RIESGO_COLOR,  # noqa: E402
                           RIESGO_ICONO)
 from src.assistant.intent import EJEMPLOS  # noqa: E402
-from src.data import catalog  # noqa: E402
+from src.data import profiles  # noqa: E402
 from src.evidence.batches import RESULT_COLUMNS  # noqa: E402
 
 NIVELES = ["Bajo", "Medio", "Alto", "Crítico"]
@@ -179,7 +179,7 @@ def tab_results(client: ApiClient, advanced: bool) -> None:
     st.subheader("Detalle de un perfil")
     selected = st.selectbox("Elige un perfil (también queda seleccionado para el asistente)", df["id_perfil"].tolist())
     row = df[df["id_perfil"] == selected].iloc[0].to_dict()
-    perfil = {k: row[k] for k in catalog.PERFIL_CLAVES}
+    perfil = {k: row[k] for k in profiles.PERFIL_CLAVES}
     st.session_state["perfil"] = perfil
     st.info(row["frase_lectura"])
     if row["estado"] != "ok":
@@ -213,9 +213,9 @@ def tab_compare(client: ApiClient) -> None:
     with st.form("comparar"):
         col1, col2, col3 = st.columns(3)
         idx = lambda options, key: options.index(base[key]) if base.get(key) in options else 0
-        producto = col1.selectbox("Producto", catalog.PRODUCTOS, index=idx(catalog.PRODUCTOS, "producto"))
-        canal = col2.selectbox("Canal", catalog.CANALES, index=idx(catalog.CANALES, "canal"))
-        edad = col3.selectbox("Rango de edad", catalog.RANGOS_EDAD, index=idx(catalog.RANGOS_EDAD, "rango_edad"))
+        producto = col1.selectbox("Producto", profiles.PRODUCTOS, index=idx(profiles.PRODUCTOS, "producto"))
+        canal = col2.selectbox("Canal", profiles.CANALES, index=idx(profiles.CANALES, "canal"))
+        edad = col3.selectbox("Rango de edad", profiles.RANGOS_EDAD, index=idx(profiles.RANGOS_EDAD, "rango_edad"))
         submitted = st.form_submit_button("Comparar")
     if not submitted:
         return

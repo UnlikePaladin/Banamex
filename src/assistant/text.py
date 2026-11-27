@@ -7,7 +7,7 @@ Qué hace:
 
 Por qué:
     El clasificador (modelo de lenguaje) elige la consulta, pero los parámetros se
-    validan y se completan de forma determinista contra src/data/catalog.py, para que un
+    validan y se completan de forma determinista contra src/data/profiles.py, para que un
     error del modelo no llegue nunca a la función de evidencia.
 """
 
@@ -16,7 +16,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from src.data import catalog
+from src.data import profiles
 
 
 def normalize_text(text: str) -> str:
@@ -68,7 +68,7 @@ def _alias_table() -> List[Tuple[str, str, str]]:
     """Lista (alias normalizado, dimensión, valor) ordenada del alias más largo al más corto."""
     rows = []
     for dim in DIMENSIONES:
-        for value in catalog.values_for(dim):
+        for value in profiles.values_for(dim):
             rows.append((normalize_text(value), dim, value))
         for alias, value in EXTRA_ALIASES.get(dim, {}).items():
             rows.append((normalize_text(alias), dim, value))

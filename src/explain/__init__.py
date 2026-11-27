@@ -1,1 +1,1 @@
-"""Paquete src.explain."""
+"""Explicabilidad: valores SHAP, gráficas y frases de lectura."""

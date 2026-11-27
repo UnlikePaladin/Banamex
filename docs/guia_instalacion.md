@@ -35,7 +35,7 @@ python -m pip install --upgrade pip
 pip install -r requirements/base.txt -r requirements/app.txt -r requirements/assistant.txt
 ```
 
-Para entrenar modelos (Fases 2 y 3) agrega `-r requirements/ml.txt`.
+Para el **modo real** (y para correr las Fases 2 y 3) agrega `-r requirements/ml.txt` (XGBoost, SHAP, Optuna). En macOS, XGBoost necesita OpenMP: `brew install libomp`.
 
 Comprueba la instalación:
 
@@ -78,8 +78,10 @@ Abre <http://127.0.0.1:8501> en el navegador. Los lanzadores **rechazan** cualqu
 
 En `configs/config.json`:
 
-- `prediction_mode`: `"mock"` usa resultados de ejemplo (la interfaz lo avisa en un recuadro amarillo); `"real"` usa los modelos publicados en `models/` (Fases 2 y 3).
+- `prediction_mode`: `"mock"` usa resultados de ejemplo (la interfaz lo avisa en un recuadro amarillo); `"real"` usa los modelos publicados en `models/` y las salidas de las Fases 2 y 3 (`src/serving/engine.py`).
 - `evidence_mode`: `"mock"` usa los paquetes de `data/mock/`; `"real"` usa las funciones de evidencia de `src/evidence/` (Fase 5A).
+
+**Antes de pasar a `"real"`:** los binarios de los modelos (`models/**/modelo.json`), `data/processed/` y `reports/` no van a git. Pon el CSV en `data/raw/` y corre en esta máquina `python scripts/run_fase.py 1`, `2` y `3` (o pide los artefactos a Luis). Si falta algo, la API responde 503 con la lista exacta de archivos y el script que genera cada uno.
 
 ## 7. Comprobación final
 

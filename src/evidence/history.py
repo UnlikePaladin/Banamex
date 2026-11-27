@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from src.data import catalog
+from src.data import profiles
 from src.evidence.packaging import (
     as_count,
     build_package,
@@ -44,30 +44,30 @@ def _versions(datos_sha256: Optional[str], horizon: int) -> Dict[str, Any]:
     return {"datos_sha256": datos_sha256 or NO_INDICADO, "horizonte_mob": int(horizon)}
 
 
-def mature_rows(df: pd.DataFrame, horizon: int = catalog.HORIZONTE_MOB) -> pd.DataFrame:
-    """Filas en MOB = horizon de vintages maduras (catalog.is_mature)."""
-    is_mature = df["VINTAGE"].astype(int).map(lambda v: catalog.is_mature(int(v), horizon))
+def mature_rows(df: pd.DataFrame, horizon: int = profiles.HORIZONTE_MOB) -> pd.DataFrame:
+    """Filas en MOB = horizon de vintages maduras (profiles.is_mature)."""
+    is_mature = df["VINTAGE"].astype(int).map(lambda v: profiles.is_mature(int(v), horizon))
     return df[is_mature & (df["MOB"].astype(int) == int(horizon))]
 
 
 def _with_booking_month(df: pd.DataFrame) -> pd.DataFrame:
     """Copia con la columna mes_booking (1–12) derivada de VINTAGE, como texto."""
     out = df.copy()
-    out["mes_booking"] = out["VINTAGE"].astype(int).map(catalog.booking_month).astype(str)
+    out["mes_booking"] = out["VINTAGE"].astype(int).map(profiles.booking_month).astype(str)
     return out
 
 
 def _column_for(dimension: str) -> str:
     """Columna del histórico de una dimensión del perfil o de mes_booking."""
-    return "mes_booking" if dimension == "mes_booking" else catalog.PERFIL_A_COLUMNA[dimension]
+    return "mes_booking" if dimension == "mes_booking" else profiles.PERFIL_A_COLUMNA[dimension]
 
 
-def observed_rates_by(df: pd.DataFrame, variable: str, horizon: int = catalog.HORIZONTE_MOB) -> pd.DataFrame:
+def observed_rates_by(df: pd.DataFrame, variable: str, horizon: int = profiles.HORIZONTE_MOB) -> pd.DataFrame:
     """Tasa observada de Over30 a H meses por valor de una variable, en cohortes maduras.
 
     Parámetros:
         df: histórico estándar.
-        variable: clave de catalog.VARIABLES_ENTRADA (dimensión del perfil o mes_booking).
+        variable: clave de profiles.VARIABLES_ENTRADA (dimensión del perfil o mes_booking).
         horizon: MOB del horizonte.
 
     Devuelve:
@@ -75,8 +75,8 @@ def observed_rates_by(df: pd.DataFrame, variable: str, horizon: int = catalog.HO
         (= cuentas_over30 / cuentas_expuestas, sin redondear), solo los valores con
         cuentas expuestas > 0. Orden: el del catálogo (mes_booking de 1 a 12).
     """
-    if variable not in catalog.VARIABLES_ENTRADA:
-        raise ValueError(f"'{variable}' no es una variable de entrada; usa una de {', '.join(catalog.VARIABLES_ENTRADA)}.")
+    if variable not in profiles.VARIABLES_ENTRADA:
+        raise ValueError(f"'{variable}' no es una variable de entrada; usa una de {', '.join(profiles.VARIABLES_ENTRADA)}.")
     sub = mature_rows(_with_booking_month(df), horizon)
     column = _column_for(variable)
     grouped = (sub.assign(valor=sub[column].astype(str).str.strip())
@@ -88,7 +88,7 @@ def observed_rates_by(df: pd.DataFrame, variable: str, horizon: int = catalog.HO
         "cuentas_over30": grouped[NUMERATOR_COLUMN].to_numpy(),
     })
     out["tasa_observada"] = out["cuentas_over30"] / out["cuentas_expuestas"]
-    order = ([str(m) for m in range(1, 13)] if variable == "mes_booking" else catalog.values_for(variable))
+    order = ([str(m) for m in range(1, 13)] if variable == "mes_booking" else profiles.values_for(variable))
     rank = {v: i for i, v in enumerate(order)}
     out["_orden"] = out["valor"].map(lambda v: rank.get(v, len(rank)))
     return out.sort_values(["_orden", "valor"], kind="mergesort").drop(columns="_orden").reset_index(drop=True)
@@ -96,7 +96,7 @@ def observed_rates_by(df: pd.DataFrame, variable: str, horizon: int = catalog.HO
 
 # ===== C3 =====
 def compare_groups(df: pd.DataFrame, dimension: str, valor_a: str, valor_b: str,
-                   horizon: int = catalog.HORIZONTE_MOB, datos_sha256: Optional[str] = None) -> Dict[str, Any]:
+                   horizon: int = profiles.HORIZONTE_MOB, datos_sha256: Optional[str] = None) -> Dict[str, Any]:
     """C3: compara la tasa de Over30 a H meses de dos valores de una dimensión, en cohortes maduras.
 
     Parámetros:
@@ -123,18 +123,18 @@ def compare_groups(df: pd.DataFrame, dimension: str, valor_a: str, valor_b: str,
     def no_evidence(motivo: str) -> Dict[str, Any]:
         return build_package("C3", "sin_evidencia", parametros, versiones=versiones, motivo=motivo)
 
-    if dimension not in catalog.PERFIL_A_COLUMNA:
+    if dimension not in profiles.PERFIL_A_COLUMNA:
         return no_evidence(f"La dimensión '{dimension}' no se puede comparar; usa una de "
-                           f"{', '.join(catalog.PERFIL_A_COLUMNA)}.")
-    a, b = catalog.normalize_value(valor_a), catalog.normalize_value(valor_b)
-    catalog_values = catalog.values_for(dimension)
+                           f"{', '.join(profiles.PERFIL_A_COLUMNA)}.")
+    a, b = profiles.normalize_value(valor_a), profiles.normalize_value(valor_b)
+    catalog_values = profiles.values_for(dimension)
     invalid = [str(v) for v in (a, b) if v not in catalog_values]
     if invalid:
-        return no_evidence(f"{', '.join(invalid)} no está en el catálogo de {catalog.VARIABLES_ENTRADA[dimension]}.")
+        return no_evidence(f"{', '.join(invalid)} no está en el catálogo de {profiles.VARIABLES_ENTRADA[dimension]}.")
     if a == b:
         return no_evidence("Indica dos valores distintos para comparar.")
 
-    column = catalog.PERFIL_A_COLUMNA[dimension]
+    column = profiles.PERFIL_A_COLUMNA[dimension]
     sub = mature_rows(df, horizon)
     values = sub[column].astype(str).str.strip()
     groups = {g: sub[values == g] for g in (a, b)}
@@ -160,7 +160,7 @@ def compare_groups(df: pd.DataFrame, dimension: str, valor_a: str, valor_b: str,
     filas = [[g, as_count(exposed[g]), as_count(over30[g]), rate[g]] for g in (a, b)]
     tablas = [table(f"comparacion_over30_mob{horizon}",
                     [dimension, "cuentas_expuestas", "cuentas_over30", "tasa_over30"], filas)]
-    label = catalog.VARIABLES_ENTRADA[dimension]
+    label = profiles.VARIABLES_ENTRADA[dimension]
     article = ARTICLES.get(dimension, "el")
     frases = [
         f"En cohortes maduras, la tasa de Over30 a {horizon} meses es {pct_text(rate[a])} en {a} "
@@ -172,7 +172,7 @@ def compare_groups(df: pd.DataFrame, dimension: str, valor_a: str, valor_b: str,
 
 
 # ===== C5 =====
-def vintage_evolution(df: pd.DataFrame, vintage: int, horizon: int = catalog.HORIZONTE_MOB,
+def vintage_evolution(df: pd.DataFrame, vintage: int, horizon: int = profiles.HORIZONTE_MOB,
                       datos_sha256: Optional[str] = None) -> Dict[str, Any]:
     """C5: evolución de la tasa acumulada de Over30 por MOB en una vintage.
 
@@ -201,9 +201,9 @@ def vintage_evolution(df: pd.DataFrame, vintage: int, horizon: int = catalog.HOR
     def no_evidence(motivo: str) -> Dict[str, Any]:
         return build_package("C5", "sin_evidencia", parametros, versiones=versiones, motivo=motivo)
 
-    if not catalog.is_valid_vintage(vintage):
+    if not profiles.is_valid_vintage(vintage):
         return no_evidence(f"La vintage {vintage!r} está fuera del rango de los datos "
-                           f"({catalog.VINTAGE_MIN} a {catalog.VINTAGE_MAX}).")
+                           f"({profiles.VINTAGE_MIN} a {profiles.VINTAGE_MAX}).")
     sub = df[df["VINTAGE"].astype(int) == vintage]
     if sub.empty:
         return no_evidence(f"El histórico no tiene filas de la vintage {vintage}.")

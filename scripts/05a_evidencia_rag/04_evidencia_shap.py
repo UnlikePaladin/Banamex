@@ -7,10 +7,11 @@ Objetivo:
     frases_base pasan la barrera numérica del agente.
 
 Entradas:
-    - models/s1/actual.json, models/s3/actual.json y sus metadata.json (Fase 2).
-    - data/processed/s3_predicciones_perfiles.csv (Fases 2 y 3, reglas de consistencia).
-    - data/processed/shap_s3_perfiles.csv (Fase 3, 08_shap_perfil.py).
-    - data/processed/shap_s3_importancia.csv y shap_s3_por_valor.csv (Fase 3, 06_shap_global.py).
+    - Modelos publicados S1 y S3 con su modelo.json (Fase 2) y data/processed/s1_modelado.csv,
+      s3_modelado.csv (dominio y perfiles similares de las reglas de consistencia).
+    - data/processed/shap_s3.csv y reports/03_estrategia_y_explicabilidad/shap_s3_importancia_global.csv
+      (Fase 3, 06_shap_global.py). La predicción y el SHAP del perfil se calculan en línea con
+      src/serving/engine.py.
     - data/processed/base_estandar.csv (Fase 1).
     - src/evidence: real_evidence (explain_profile, variable_effect) y sync (revisión).
 

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Set
 
 from src.assistant.text import EXTRA_ALIASES
-from src.data import catalog
+from src.data import profiles
 
 # Número: con separador de miles (41,250,000 o 41,250,000.5) o simple (8.7, 8,7, 15, -0.4).
 # Los lookbehind evitan tomar dígitos pegados a letras o a otro número ("S3", "llama3").
@@ -111,7 +111,7 @@ def allowed_values(paquete: Dict[str, Any]) -> Set[float]:
 
 def names_to_strip(paquete: Dict[str, Any]) -> List[str]:
     """Nombres con dígitos que no son cifras: catálogo y textos del paquete (parámetros, cifras, tablas)."""
-    texts = set(catalog.catalog_names())
+    texts = set(profiles.catalog_names())
     # Alias en español de los rangos de edad ("mayores de 30", "25 a 30"): son nombres, no cifras.
     texts.update(alias for alias in EXTRA_ALIASES["rango_edad"])
     texts.update(_walk_strings([paquete.get("parametros", {}), paquete.get("cifras", {}),

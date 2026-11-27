@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from src.data import catalog
+from src.data import profiles
 from src.evidence import inputs
 from src.evidence.batch_summary import summarize_batch
 from src.evidence.contract import CONSULTAS
@@ -101,13 +101,22 @@ def _profile_param(params: Dict[str, Any]) -> Dict[str, Any]:
     return perfil if isinstance(perfil, dict) else {}
 
 
+def _similar_accounts(engine, perfil: Dict[str, Any]) -> int:
+    """Cuentas maduras en perfiles similares (src/consistency/rules.py) para un perfil."""
+    import pandas as pd
+    from src.consistency.rules import similar_accounts
+    from src.serving.engine import to_real
+    real = to_real(pd.DataFrame([perfil]))
+    return int(similar_accounts(real, engine.context["similar"])[0])
+
+
 def real_evidence(consulta_id: str, params: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:
     """Calcula el paquete real de una consulta con los insumos de las fases previas.
 
     Lanza:
         FileNotFoundError (desde los cargadores de src/evidence/inputs.py) si falta un insumo.
     """
-    horizon = int(config.get("horizon_mob", catalog.HORIZONTE_MOB))
+    horizon = int(config.get("horizon_mob", profiles.HORIZONTE_MOB))
     if consulta_id == "C7":
         try:
             from src.evidence.terms import define_term  # importa chromadb y ollama solo si se piden
@@ -127,32 +136,49 @@ def real_evidence(consulta_id: str, params: Dict[str, Any], config: Dict[str, An
         return vintage_evolution(history, params.get("vintage"), horizon=horizon,
                                  datos_sha256=inputs.data_sha256(config))
 
-    # C1, C2 y C4: primero los insumos pequeños (modelos, SHAP, S4) para avisar pronto qué falta.
-    versiones = inputs.load_model_versions(config)
+    # C1, C2 y C4: inferencia real con los modelos y tablas de las Fases 2 y 3 (src/serving/engine.py).
+    from src.serving.engine import get_engine, list_missing_inputs
+    missing = list_missing_inputs(config)
+    if missing:
+        raise FileNotFoundError("Faltan artefactos de las Fases 1–3: " + "; ".join(missing))
+    engine = get_engine(config)
+    versiones = engine.versions()
     if consulta_id == "C1":
-        predictions = inputs.load_profile_predictions(config)
-        shap_rows = inputs.load_profile_shap(config)
         perfil = _profile_param(params)
-        prediccion = inputs.first_row(inputs.find_profile_rows(predictions, perfil, catalog.PERFIL_CLAVES)) \
-            if perfil else None
-        contribuciones = inputs.find_profile_rows(shap_rows, perfil, catalog.PERFIL_CLAVES) if perfil else None
-        return explain_profile(params.get("perfil"), prediccion, contribuciones, versiones)
+        if profiles.validate_profile(perfil):
+            return explain_profile(perfil, None, None, versiones)
+        result = engine.explain(perfil)
+        pred = result["prediccion"]
+        prediccion = {"estado": pred["estado"], "motivo": pred["motivo"], "tasa_s3": pred["tasa_impago"],
+                      "nivel_riesgo": pred["nivel_riesgo"], "confianza": pred["confianza"],
+                      "cuentas_maduras_similares": _similar_accounts(engine, perfil),
+                      "linea_promedio_s1": pred["linea_promedio"]}
+        contribuciones = None
+        if result["contribuciones"] is not None:
+            contribuciones = result["contribuciones"].rename(columns={"variable": "variable_original"}) \
+                .rename(columns={"clave": "variable"})[["variable", "valor", "contribucion"]]
+        return explain_profile(perfil, prediccion, contribuciones, versiones)
     if consulta_id == "C2":
-        importance = inputs.load_shap_importance(config)
-        by_value = inputs.load_shap_by_value(config)
-        history = inputs.load_history(config)
         variable = params.get("variable")
+        importance = engine.variable_importance()
         rates = None
-        if variable in catalog.VARIABLES_ENTRADA:
-            shap_means = by_value.loc[by_value["variable"] == variable, ["valor", "shap_medio"]]
-            rates = observed_rates_by(history, variable, horizon).merge(shap_means, on="valor", how="left")
+        if variable in profiles.VARIABLES_ENTRADA:
+            history = inputs.load_history(config)
+            rates = observed_rates_by(history, variable, horizon).merge(engine.shap_mean_by_value(variable),
+                                                                        on="valor", how="left")
         return variable_effect(variable, importance, rates, versiones)
     if consulta_id == "C4":
-        s4_rows = inputs.load_s4_results(config)
         perfil = _profile_param(params)
-        s4 = inputs.first_row(inputs.find_profile_rows(s4_rows, perfil, catalog.PERFIL_CLAVES_COMPARTIDAS)) \
-            if perfil else None
-        return suggest_strategy(params.get("perfil"), s4, versiones)
+        row = engine.strategy(perfil) if not profiles.validate_profile(
+            perfil, required=profiles.PERFIL_CLAVES_COMPARTIDAS) else None
+        s4 = None if row is None else {
+            "sugerencia": row["sugerencia"], "motivo": row["motivo"], "diferencia_observada": row.get("diferencia_m1"),
+            "intervalo_inferior": row.get("ic_inferior"), "intervalo_superior": row.get("ic_superior"),
+            "nivel_intervalo": 0.95, "mismo_signo": row.get("mismo_signo"),
+            "tasa_observada_champ": row.get("tasa_champ"), "tasa_observada_daria": row.get("tasa_daria"),
+            "tasa_predicha_champ": row.get("tasa_pred_champ"), "tasa_predicha_daria": row.get("tasa_pred_daria"),
+            "cuentas_ventana": row.get("cuentas_ventana")}
+        return suggest_strategy(perfil, s4, versiones)
     raise ValueError(f"consulta_id '{consulta_id}' no está en el catálogo.")
 
 
