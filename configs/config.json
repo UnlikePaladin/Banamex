@@ -30,6 +30,7 @@
     "host": "http://localhost:11434",
     "model": "llama3.1:8b",
     "timeout_seconds": 60,
+    "think": false,
     "chroma_collection": "base_documental",
     "embedding_model": "nomic-embed-text"
   }

@@ -38,6 +38,7 @@ class OllamaSettings:
     host: str
     model: str
     timeout_seconds: float
+    think: Optional[bool] = False
 
 
 def get_settings(config: Dict[str, Any]) -> OllamaSettings:
@@ -47,6 +48,7 @@ def get_settings(config: Dict[str, Any]) -> OllamaSettings:
         host=os.environ.get("OLLAMA_HOST") or cfg.get("host", "http://localhost:11434"),
         model=os.environ.get("OLLAMA_MODEL") or cfg.get("model", "llama3.1:8b"),
         timeout_seconds=float(cfg.get("timeout_seconds", 60)),
+        think=cfg.get("think", False),
     )
 
 
@@ -79,23 +81,39 @@ def make_ollama_llm(config: Dict[str, Any], seed: int = 42) -> LLM:
     Si se pasa un esquema, primero pide salida restringida (parámetro `format`); si la
     versión de Ollama o el modelo no la soportan (error 501 o 400), repite la llamada sin
     `format`: el prompt ya pide JSON y el clasificador valida la respuesta en Python.
+
+    Razonamiento ("thinking"): con ollama.think = false (predeterminado) se pide al modelo que
+    no razone antes de responder. Los modelos que razonan por defecto (por ejemplo qwen3.5)
+    pasan de menos de un segundo a varios minutos por llamada si razonan. Si el modelo no
+    acepta el parámetro (error 400), se repite la llamada sin él.
     """
     settings = get_settings(config)
     client = _client(settings)
-    # Recuerda si la salida restringida falló una vez, para no repetir la llamada fallida.
-    state = {"format_supported": True}
+    # Recuerda si la salida restringida o el parámetro think fallaron una vez, para no repetir.
+    state = {"format_supported": True, "think_supported": settings.think is not None}
+
+    def chat_once(messages: Messages, **extra: Any) -> str:
+        """Una llamada; si el modelo rechaza `think` (400), lo desactiva y repite sin él."""
+        kwargs: Dict[str, Any] = {"options": {"temperature": 0, "seed": seed}, **extra}
+        if state["think_supported"]:
+            try:
+                return client.chat(model=settings.model, messages=messages, think=settings.think, **kwargs).message.content
+            except Exception as exc:
+                if getattr(exc, "status_code", None) != 400 or "think" not in str(exc).lower():
+                    raise
+                state["think_supported"] = False
+        return client.chat(model=settings.model, messages=messages, **kwargs).message.content
 
     def call(messages: Messages, schema: Optional[Dict[str, Any]] = None) -> str:
-        kwargs: Dict[str, Any] = {"options": {"temperature": 0, "seed": seed}}
         try:
             if schema is not None and state["format_supported"]:
                 try:
-                    return client.chat(model=settings.model, messages=messages, format=schema, **kwargs).message.content
+                    return chat_once(messages, format=schema)
                 except Exception as exc:
                     if getattr(exc, "status_code", None) not in (400, 501):
                         raise
                     state["format_supported"] = False
-            return client.chat(model=settings.model, messages=messages, **kwargs).message.content
+            return chat_once(messages)
         except Exception as exc:
             raise LLMUnavailable(f"Ollama no respondió con el modelo {settings.model} ({exc}).") from exc
 

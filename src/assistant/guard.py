@@ -40,7 +40,7 @@ NON_FIGURE_PATTERNS = [r"over\s*-?\s*30", r"\b[SC][1-7]\b", r"llama\s*3\.1(?::8b
 CAUSAL_PATTERNS = [
     r"\bcausa\w*\b", r"\bprovoca\w*\b", r"\bocasiona\w*\b", r"\bhace que\b", r"\bdebido a\b",
     r"\bgenera(n)? (más|mayor|menor) (impago|riesgo)\b", r"\bproduce(n)? (más|mayor|menor)\b",
-    r"\bpor culpa de\b", r"\bes responsable de\b",
+    r"\bpor culpa de\b", r"\bes responsable de\b", r"\bya que\b", r"\bporque\b", r"\bdebido\b",
 ]
 # Expresiones de negación que hacen aceptable una palabra causal ("no establecen relaciones causales").
 CAUSAL_OK = [r"no (establece\w*|indica\w*|implica\w*|afirma\w*|significa\w*)[^.]*caus", r"no caus", r"sin (lenguaje|relaci\w+) caus"]

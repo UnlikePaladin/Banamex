@@ -13,7 +13,7 @@ Plataforma **local** que, para un perfil de adquisición de tarjetas de crédito
 
 Cada resultado se explica con SHAP y se puede consultar en lenguaje natural con un asistente (RAG + Ollama) que **solo redacta sobre cifras ya calculadas**. No aprueba ni rechaza créditos, no predice por cliente individual y no afirma causalidad. Los datos del proyecto son una **base sintética**.
 
-**Estado:** infraestructura lista (Fases 0 y 0b): estructura del repo, entorno, configuración, plantilla de scripts, contratos entre frentes y ejemplos simulados de evidencia. Siguen la Fase 1 (datos, Luis) y la Fase 5B (agente con ejemplos simulados, Ernesto). El avance detallado está en [PLAN.md](PLAN.md) y las reglas del proyecto en [CLAUDE.md](CLAUDE.md).
+**Estado:** infraestructura lista (Fases 0 y 0b). Con datos y modelos **simulados** ya funcionan el asistente (Fase 5B), la API y la interfaz (Fase 4), la base documental y la evidencia de definiciones C7 (Fase 5A) y las pruebas de extremo a extremo (Fase 6). Faltan los datos y modelos reales (Fases 1–3, Luis); hasta entonces `prediction_mode` y `evidence_mode` siguen en `"mock"` y la interfaz lo avisa. El avance detallado está en [PLAN.md](PLAN.md) y las reglas del proyecto en [CLAUDE.md](CLAUDE.md).
 
 ---
 
@@ -23,7 +23,7 @@ Cada resultado se explica con SHAP y se puede consultar en lenguaje natural con 
 |---|---|---|
 | **Python 3.10 o superior**, con pip | Todo el proyecto | El código es compatible con 3.10. `requirements/lock.txt` tiene versiones que instalan desde 3.10. |
 | **Git** | Trabajar con el repo | |
-| **Ollama** con el modelo `llama3.1:8b` | Solo el asistente (Fase 5B) | Es un programa aparte, no un paquete de Python. Se instala desde ollama.com. |
+| **Ollama** con los modelos `llama3.1:8b` y `nomic-embed-text` | Asistente (5B) y base documental (5A) | Es un programa aparte, no un paquete de Python. Se instala desde ollama.com. Necesita unos 6 GB libres en disco. |
 
 Nada depende de Docker ni de servicios externos: todo corre en tu máquina.
 
@@ -41,6 +41,7 @@ python -m venv .venv
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements/lock.txt
+python -m pip install -r requirements/app.txt -r requirements/assistant.txt
 python -m pytest
 ```
 
@@ -52,12 +53,15 @@ cd Banamex
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements/lock.txt
+python -m pip install -r requirements/app.txt -r requirements/assistant.txt
 python -m pytest
 ```
 
+`requirements/app.txt` (Streamlit, FastAPI, Pydantic, uvicorn, httpx) y `assistant.txt` (Chroma, cliente de Ollama) todavía no están en `lock.txt`. La guía detallada está en [docs/guia_instalacion.md](docs/guia_instalacion.md).
+
 **Comprobación:** `python -m pytest` debe terminar con todas las pruebas en verde (`passed`). Después copia el CSV de datos (ver §5).
 
-**Ollama (solo para el asistente):** instala Ollama, luego `ollama pull llama3.1:8b` y comprueba con `ollama list`. El servidor local queda en `http://localhost:11434` (configurable en `configs/config.json`, sección `ollama`).
+**Ollama (asistente y base documental):** instala Ollama, luego `ollama pull llama3.1:8b` y `ollama pull nomic-embed-text`, y comprueba con `python scripts/05b_asistente/01_verificar_ollama.py`. Para probar con otro modelo local sin tocar la configuración: `OLLAMA_MODEL=<modelo>`. El servidor local queda en `http://localhost:11434` (configurable en `configs/config.json`, sección `ollama`).
 
 ---
 
@@ -157,6 +161,9 @@ Siempre desde la **raíz del repo** y con el entorno activado.
 | Una fase completa, en orden | `python scripts/run_fase.py 1` (fases: 1, 2, 3, 4, 5a, 5b, 6) |
 | Continuar una fase desde un script | `python scripts/run_fase.py 1 --desde 03` |
 | Todas las pruebas | `python -m pytest` |
+| La API (terminal 1) | `python scripts/04_app_api/run_api.py` → http://127.0.0.1:8000 (documentación en `/docs`) |
+| La interfaz (terminal 2) | `python scripts/04_app_api/run_app.py` → http://127.0.0.1:8501 |
+| Una pregunta al asistente | `python -m src.assistant.chat "¿Qué significa GCL?"` |
 
 `run_fase.py` se detiene en el primer error, imprime un resumen (script, resultado, segundos) y dice cómo continuar. Si la fase todavía no tiene scripts, avisa y termina sin error.
 
@@ -168,7 +175,7 @@ Siempre desde la **raíz del repo** y con el entorno activado.
 
 ## 7. Tabla de scripts
 
-Los scripts de las fases todavía no existen; esta tabla lista los planeados en [PLAN.md](PLAN.md) y se actualiza al agregar cada uno.
+Los scripts de las Fases 1–3 todavía no existen (están planeados en [PLAN.md](PLAN.md)); los de las Fases 4–6 sí.
 
 | Script | Qué hace | Lee | Escribe | Quién |
 |---|---|---|---|---|
@@ -181,10 +188,18 @@ Los scripts de las fases todavía no existen; esta tabla lista los planeados en 
 | `01_datos/05_balance_entre_estrategias.py` | Balance de perfiles en la ventana aleatoria | `base_estandar.csv` | `reports/01_datos/balance_estrategias.csv` | Luis |
 | `02_modelos_prediccion/00` a `06` | Variables, partición, líneas base y XGBoost de S1 y S3, S2, resumen | Datasets de modelado | `models/s1/`, `models/s3/`, `reports/`, `docs/fichas/` | Luis |
 | `03_estrategia_y_explicabilidad/01` a `10` | S4, reglas de consistencia y SHAP | Modelos y datasets | `reports/`, `src/strategy/`, `src/consistency/`, `src/explain/` | Luis |
-| `04_app_api/run_api.py`, `run_app.py` | Lanzan la API y la interfaz | Modelos | — | Ambos |
-| `05a_evidencia_rag/01` a `07` | Base documental, índice Chroma y evidencia C1–C7 | `data/knowledge/`, modelos | `data/chroma/`, `src/evidence/` | Luis |
-| `05b_asistente/01` a `07` | Ollama, clasificador, redactor, barrera, chat y evaluación | `data/mock/`, `data/eval/` | `src/assistant/`, `reports/05b_asistente/` | Ernesto |
-| `06_cierre/01`, `02` | Pruebas de extremo a extremo y criterios de aceptación | Todo lo anterior | Informe de criterios | Ambos |
+| `04_app_api/run_api.py`, `run_app.py` | Lanzan la API (`api/`) y la interfaz (`app/`) solo en 127.0.0.1 | `configs/config.json`, modelos (o modo simulado) | — | Ambos |
+| `05a_evidencia_rag/01`–`03` | Valida y fragmenta `data/knowledge/`, indexa Chroma con embeddings locales, prueba la recuperación | `data/knowledge/` | `data/chroma/`, `reports/05a_evidencia_rag/` | Luis |
+| `05a_evidencia_rag/04`–`07` | Evidencia real C1–C6 y sincronización con `data/mock/` (necesitan las Fases 1–3) | Base estándar, SHAP, S4 | `reports/05a_evidencia_rag/` | Luis |
+| `05b_asistente/01_verificar_ollama.py` | Servidor, modelo y latencia de Ollama | `configs/config.json` | Terminal | Ernesto |
+| `05b_asistente/02_clasificador_intencion.py` | Clasificador sobre el conjunto de evaluación | `data/eval/` | `reports/05b_asistente/clasificador.csv` | Ernesto |
+| `05b_asistente/03_redactor.py` | Redacta los siete ejemplos y los pasa por la barrera | `data/mock/` | `reports/05b_asistente/redactor.csv` | Ernesto |
+| `05b_asistente/04_barrera_numerica.py` | Barrera con plantillas y respuestas inventadas | `data/mock/` | `reports/05b_asistente/barrera.csv` | Ernesto |
+| `05b_asistente/05_flujo_chat.py` | Flujo completo del chat (`--pregunta` para una sola) | `data/mock/` | `reports/05b_asistente/flujo_chat.csv` | Ernesto |
+| `05b_asistente/06_conjunto_evaluacion.py` | Crea las 71 preguntas de evaluación | — | `data/eval/preguntas_evaluacion.csv` | Ernesto |
+| `05b_asistente/07_evaluar_asistente.py` | Mide el asistente contra los criterios | `data/eval/` | `reports/05b_asistente/evaluacion_*.csv` | Ernesto |
+| `06_cierre/01_pruebas_extremo_a_extremo.py` | Flujo completo contra la API (en proceso o `--url`) | API | `reports/06_cierre/extremo_a_extremo.csv` | Ambos |
+| `06_cierre/02_verificar_criterios.py` | Estado de cada criterio de aceptación | `reports/`, `models/`, `docs/` | `reports/06_cierre/criterios.csv` y `.md` | Ambos |
 
 ---
 
@@ -239,6 +254,8 @@ Cambiar un contrato requiere el acuerdo de ambos. Mientras no exista la evidenci
 | **No se activa el entorno** en PowerShell ("la ejecución de scripts está deshabilitada") | Ejecuta una vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` y vuelve a `.venv\Scripts\Activate.ps1`. Para saber si está activo, el prompt empieza con `(.venv)`. |
 | **`ModuleNotFoundError: No module named 'src'`** | Corre los scripts desde la raíz del repo (`python scripts/...`), no desde dentro de `scripts/`. |
 | **Falta el CSV de datos** | Copia el archivo a `data/raw/base_cards_sintetica.csv` con ese nombre exacto. No viene en git; pídeselo a Luis. |
-| **Ollama apagado** (el asistente no responde o da error de conexión) | Abre la aplicación de Ollama o corre `ollama serve`. Comprueba con `ollama list` que aparece `llama3.1:8b`; si no, `ollama pull llama3.1:8b`. |
+| **Ollama apagado** (el asistente no responde o da error de conexión) | Abre la aplicación de Ollama o corre `ollama serve`. Comprueba con `ollama list` que aparece `llama3.1:8b`; si no, `ollama pull llama3.1:8b`. Sin Ollama, el chat clasifica por reglas y responde con plantillas. |
+| **La interfaz dice "No hay conexión con la API local"** | Levanta la API en otra terminal: `python scripts/04_app_api/run_api.py`. |
+| **"no space left on device" al bajar un modelo de Ollama** | Libera espacio (los modelos están en `~/.ollama/models`) o prueba con un modelo ya descargado: `OLLAMA_MODEL=<modelo>`. |
 | **Poca memoria** (el equipo se pone lento o el script se cierra al cargar el CSV) | Cierra otras aplicaciones. No abras el CSV completo en Excel. Ollama con `llama3.1:8b` también usa bastante memoria: apágalo mientras corres los scripts de datos. |
 | **`pip install` falla con una librería** | Revisa que el entorno esté activado y que la versión de Python sea 3.10 o superior; avisa en el equipo antes de cambiar versiones en `requirements/`. |
