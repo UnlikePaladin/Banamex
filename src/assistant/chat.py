@@ -79,7 +79,12 @@ def answer(question: str, perfil: Optional[Dict[str, Any]] = None, lote_id: Opti
         return out
 
     # ===== Evidencia =====
-    paquete = evidence_fn(intent.consulta_id, **intent.parametros)
+    try:
+        paquete = evidence_fn(intent.consulta_id, **intent.parametros)
+    except NotImplementedError as exc:  # evidencia real sin sus insumos (Fases 1–3)
+        motivo = f"La evidencia para esta consulta todavía no está disponible: {exc}"
+        out.update(respuesta=templates.abstention_answer(motivo), estado="abstenida", motivo=motivo)
+        return out
     errors = validate_evidence(paquete)
     if errors:
         motivo = "El paquete de evidencia no cumple el contrato, así que no redacto sobre él: " + " ".join(errors)

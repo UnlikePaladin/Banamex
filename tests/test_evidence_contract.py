@@ -107,9 +107,14 @@ def test_get_evidence_devuelve_copia_independiente():
     assert get_evidence("C1")["cifras"]["tasa_s3"] != -1
 
 
-def test_get_evidence_modo_real_no_implementado():
+def test_get_evidence_modo_real_no_implementado(tmp_path):
+    # Con "real", C1 ya llama a la función real; sin insumos lanza NotImplementedError. Las
+    # rutas de datos y modelos apuntan a una carpeta vacía para que la prueba no dependa de
+    # que existan (o no) los datos y modelos en el repo.
     config = copy.deepcopy(load_config())
     config["evidence_mode"] = "real"
+    for key in ("raw_data", "processed_dir", "models_dir"):
+        config["paths"][key] = str(tmp_path / key)
     with pytest.raises(NotImplementedError, match="Fase 5A"):
         _get_evidence("C1", {}, config)
 
