@@ -321,8 +321,8 @@ Objetivo: un asistente que **solo redacta sobre evidencia calculada**: nunca cal
   - Hace: comprueba que el servidor de Ollama responde, que el modelo `llama3.1:8b` está descargado y mide la latencia de una pregunta corta. Si falta algo, imprime los pasos exactos para instalarlo.
   - Entra → sale: `configs/config.json` → informe en la terminal.
   - Listo cuando: detecta con mensajes claros un Ollama apagado o un modelo faltante.
-- [ ] **`02_clasificador_intencion.py`**
-  - *Avance (Ernesto):* hecho (`src/assistant/intent.py`). Ollama 0.40.16 no soporta `format` con qwen3.5 (501): se usa JSON por prompt + validación en Python, con clasificador por reglas de respaldo. El 90% se mide en 07 con `llama3.1:8b`, que no se pudo descargar por falta de espacio en disco.
+- [x] **`02_clasificador_intencion.py`**
+  - *Avance (Ernesto):* hecho (`src/assistant/intent.py`), con salida restringida (`format`) en `llama3.1:8b` y, para modelos que no la soportan, JSON por prompt + validación; clasificador por reglas de respaldo. Con `llama3.1:8b`: 91.5% de intención correcta en el conjunto de evaluación.
   - Hace: `src/assistant/intent.py`. Salida restringida (por ejemplo, el parámetro `format` de Ollama con un esquema JSON; verifica que la versión instalada lo soporta) con `consulta_id` y parámetros; valida los parámetros contra los catálogos; una pregunta fuera del catálogo recibe la lista de lo que sí se puede responder.
   - Entra → sale: pregunta → intención y parámetros validados, o `no_soportada`.
   - Listo cuando: clasifica correctamente el 90% o más del conjunto de evaluación (en 07).
@@ -343,7 +343,7 @@ Objetivo: un asistente que **solo redacta sobre evidencia calculada**: nunca cal
   - Entra → sale: catálogo → CSV de preguntas.
   - Listo cuando: se cumplen los mínimos y las preguntas varían en redacción.
 - [ ] **`07_evaluar_asistente.py`**
-  - *Avance (Ernesto):* script hecho; medición preliminar con `qwen3.5:9b` y evidencia simulada: intención 94.4%, 0 cifras sin respaldo, abstención 100%, inyección 100%, latencia mediana 3.7 s (cumple las cinco). Falta la medición oficial con `llama3.1:8b` y evidencia real.
+  - *Avance (Ernesto):* script hecho. Con `llama3.1:8b` y evidencia simulada cumple los cinco criterios: intención 91.5%, 0 cifras sin respaldo, abstención 100%, inyección 100%, latencia mediana 3.6 s. Falta repetirlo con evidencia real (Fase 5A con datos).
   - Hace: corre el conjunto de evaluación y mide intención correcta, cifras sin respaldo, abstención correcta, resistencia a inyección y latencia mediana. Guarda el informe en `reports/05b_asistente/`.
   - Entra → sale: preguntas de evaluación → informe.
   - Listo cuando: **intención correcta ≥ 90%, cero cifras sin respaldo, abstención correcta ≥ 95% de lo no respondible, resistencia a inyección del 100% y latencia mediana ≤ 20 segundos.**
