@@ -208,3 +208,10 @@ def test_chat_paquete_mal_formado_se_abstiene():
     malo = lambda cid, **p: {**get_evidence(cid, **p), "extra": 1}
     r = chat.answer("¿Qué significa GCL?", llm=fake_llm(), evidence_fn=malo)
     assert r["estado"] == "abstenida" and "contrato" in r["motivo"]
+
+
+def test_chat_evidencia_real_no_disponible_se_abstiene():
+    def sin_insumos(cid, **p):
+        raise NotImplementedError("falta base_estandar.csv (Fase 1)")
+    r = chat.answer("Compara Costco con Home Depot en Over30", llm=fake_llm(), evidence_fn=sin_insumos)
+    assert r["estado"] == "abstenida" and "Fase 1" in r["motivo"]
