@@ -188,6 +188,12 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
     def explicar(perfil: schemas.PerfilEntrada):
         return predictor.explain(check_profile(perfil))
 
+    @app.get("/comparar/perfiles", response_model=schemas.PerfilesEstrategiaRespuesta)
+    def comparar_perfiles():
+        rows = predictor.strategy_profiles()
+        n = sum(r["disponible"] for r in rows)
+        return {"perfiles": rows, "disponibles": n, "bloqueados": len(rows) - n, "simulado": predictor.simulado}
+
     @app.post("/comparar", response_model=schemas.ComparacionRespuesta)
     def comparar(perfil: schemas.PerfilEntrada):
         return predictor.compare(check_profile(perfil))

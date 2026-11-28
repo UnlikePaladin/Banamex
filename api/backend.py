@@ -86,6 +86,11 @@ def published_models(config: Dict[str, Any]) -> Dict[str, Optional[str]]:
     return out
 
 
+def _all_shared_profiles() -> List[tuple]:
+    """Todas las combinaciones producto × canal × rango de edad del catálogo, en su orden."""
+    return [(p, c, e) for p in profiles.PRODUCTOS for c in profiles.CANALES for e in profiles.RANGOS_EDAD]
+
+
 # ===== Modo simulado =====
 def _hash_numbers(perfil: Dict[str, Any], n: int = 4) -> List[float]:
     """n números en [0, 1) derivados del SHA-256 del perfil (deterministas, sin semilla global)."""
@@ -156,6 +161,11 @@ class MockPredictor:
         return {"perfil": perfil, "estado": "ok", "tasa_impago": pred["tasa_impago"],
                 "nivel_riesgo": pred["nivel_riesgo"], "contribuciones": contributions, "frases": frases,
                 "nota": NOTA_SHAP, "versiones": VERSIONES_SIMULADAS, "simulado": True}
+
+    def strategy_profiles(self) -> List[Dict[str, Any]]:
+        """Todos los perfiles del comparador; en modo simulado todos están disponibles."""
+        return [{"producto": p, "canal": c, "rango_edad": e, "disponible": True, "resultado": "Simulado", "motivo": None}
+                for p, c, e in _all_shared_profiles()]
 
     def compare(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
         """Comparación de estrategias simulada, coherente con predict_one para el mismo perfil."""
@@ -229,6 +239,26 @@ class RealPredictor:
         return {"perfil": perfil, "estado": "ok", "tasa_impago": pred["tasa_impago"], "nivel_riesgo": pred["nivel_riesgo"],
                 "contribuciones": contributions, "frases": frases, "nota": result["frases"]["nota"],
                 "versiones": versiones, "simulado": False}
+
+    def strategy_profiles(self) -> List[Dict[str, Any]]:
+        """Todos los perfiles producto × canal × edad, con su resultado en S4 o el motivo del bloqueo.
+
+        Disponible = el perfil está en el soporte común de la ventana aleatoria (s4_sugerencia.csv
+        con sugerencia distinta de "Sin evidencia"). Los demás se muestran bloqueados.
+        """
+        table = self._engine().s4_table
+        out = []
+        for p, c, e in _all_shared_profiles():
+            pid = f"{p} | {c} | {e}"
+            if pid in table.index and table.loc[pid, "sugerencia"] != "Sin evidencia":
+                out.append({"producto": p, "canal": c, "rango_edad": e, "disponible": True,
+                            "resultado": str(table.loc[pid, "sugerencia"]), "motivo": None})
+            else:
+                motivo = ("Sin cuentas en las dos estrategias de la ventana aleatoria (fuera del soporte común)."
+                          if pid in table.index else "Sin cuentas en la ventana aleatoria 202511–202607.")
+                out.append({"producto": p, "canal": c, "rango_edad": e, "disponible": False,
+                            "resultado": "Sin evidencia", "motivo": motivo})
+        return out
 
     def compare(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
         engine = self._engine()

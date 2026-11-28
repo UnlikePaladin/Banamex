@@ -14,6 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from typing import Any, Dict  # noqa: E402
+
 import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
@@ -48,7 +50,7 @@ def results_frame() -> pd.DataFrame:
 # ===== 2. Barra lateral =====
 def sidebar(client: ApiClient) -> bool:
     st.sidebar.header("Opciones")
-    advanced = st.sidebar.toggle("Vista avanzada", value=False,
+    advanced = st.sidebar.toggle("Vista avanzada", value=False, key="vista_avanzada",
                                  help="Muestra todas las columnas, la explicación detallada y la comparación histórica.")
     st.sidebar.subheader("Estado del sistema")
     try:
@@ -205,24 +207,45 @@ def tab_results(client: ApiClient, advanced: bool) -> None:
 
 
 # ===== 5. Comparador de estrategias =====
+@st.cache_data(ttl=600, show_spinner=False)
+def strategy_profiles(_client: ApiClient) -> Dict[str, Any]:
+    """Perfiles del comparador con su disponibilidad (se piden una vez cada 10 minutos)."""
+    return _client.perfiles_estrategia()
+
+
+def profile_label(p: Dict[str, Any]) -> str:
+    text = f"{p['producto']} · {p['canal']} · {p['rango_edad']}"
+    return (f"✅ {text} — {p['resultado']}" if p["disponible"] else f"🔒 {text} — sin evidencia")
+
+
 def tab_compare(client: ApiClient) -> None:
     st.subheader("3. Comparar estrategias para un perfil")
-    st.write("Compara r.Reca champ y DARIA 1.6 sobre producto, canal y rango de edad. "
-             "Solo se sugiere una estrategia si la diferencia es concluyente.")
-    base = st.session_state.get("perfil") or {}
-    with st.form("comparar"):
-        col1, col2, col3 = st.columns(3)
-        idx = lambda options, key: options.index(base[key]) if base.get(key) in options else 0
-        producto = col1.selectbox("Producto", profiles.PRODUCTOS, index=idx(profiles.PRODUCTOS, "producto"))
-        canal = col2.selectbox("Canal", profiles.CANALES, index=idx(profiles.CANALES, "canal"))
-        edad = col3.selectbox("Rango de edad", profiles.RANGOS_EDAD, index=idx(profiles.RANGOS_EDAD, "rango_edad"))
-        submitted = st.form_submit_button("Comparar")
-    if not submitted:
+    st.write("Compara r.Reca champ y DARIA 1.6 sobre producto, canal y rango de edad, solo con la ventana de "
+             "asignación aleatoria (202511–202607). Solo se sugiere una estrategia si la diferencia es concluyente.")
+    try:
+        data = strategy_profiles(client)
+    except ApiError as exc:
+        st.error(str(exc))
         return
-    perfil = {**(base or {"estrategia": "r.Reca champ", "segmento_estrategia": "Costco", "rango_score": "141-150"}),
-              "producto": producto, "canal": canal, "rango_edad": edad}
-    if perfil["estrategia"] not in ("r.Reca champ", "DARIA 1.6"):
-        perfil.update(estrategia="r.Reca champ", segmento_estrategia="Costco", rango_score="141-150")
+    options = data["perfiles"]
+    only_available = st.toggle("Mostrar solo perfiles con evidencia", value=False,
+                               help="Los perfiles 🔒 no tienen cuentas en las dos estrategias de la ventana aleatoria, "
+                                    "así que no se pueden comparar.")
+    if only_available:
+        options = [p for p in options if p["disponible"]]
+    st.caption(f"✅ {data['disponibles']} perfiles con evidencia · 🔒 {data['bloqueados']} bloqueados. "
+               "Escribe en la lista para buscar.")
+    base = st.session_state.get("perfil") or {}
+    keys = ("producto", "canal", "rango_edad")
+    default = next((i for i, p in enumerate(options) if all(p[k] == base.get(k) for k in keys)),
+                   next((i for i, p in enumerate(options) if p["disponible"]), 0))
+    choice = st.selectbox("Perfil (producto · canal · edad)", options, index=default, format_func=profile_label)
+    if not choice["disponible"]:
+        st.info(f"🔒 Perfil bloqueado: {choice['motivo']} Elige un perfil marcado con ✅.")
+    if not st.button("Comparar", type="primary", disabled=not choice["disponible"]):
+        return
+    perfil = {"estrategia": "r.Reca champ", "segmento_estrategia": "Costco", "rango_score": "141-150",
+              **{k: choice[k] for k in keys}}
     try:
         result = client.comparar(perfil)
     except ApiError as exc:

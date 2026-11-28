@@ -170,6 +170,24 @@ class ComparacionRespuesta(BaseModel):
     simulado: bool
 
 
+class PerfilEstrategia(BaseModel):
+    """Un perfil (producto × canal × edad) del comparador y si tiene evidencia para comparar."""
+
+    producto: str
+    canal: str
+    rango_edad: str
+    disponible: bool
+    resultado: str = Field(description="Estrategia sugerida, 'Sin diferencia concluyente' o el motivo del bloqueo.")
+    motivo: Optional[str] = None
+
+
+class PerfilesEstrategiaRespuesta(BaseModel):
+    perfiles: List[PerfilEstrategia]
+    disponibles: int
+    bloqueados: int
+    simulado: bool
+
+
 # ===== Histórico: observado contra predicho =====
 class FilaHistorico(BaseModel):
     """Una cohorte madura agregada: tasa observada (MOB 6) contra la predicha por S3."""

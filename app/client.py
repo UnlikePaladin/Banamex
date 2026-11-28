@@ -76,6 +76,9 @@ class ApiClient:
     def explicar(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
         return self._ok("POST", "/explicar", json=perfil)
 
+    def perfiles_estrategia(self) -> Dict[str, Any]:
+        return self._ok("GET", "/comparar/perfiles")
+
     def comparar(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
         return self._ok("POST", "/comparar", json=perfil)
 

@@ -41,6 +41,6 @@ def test_app_flujo_completo():
 
 def test_vista_avanzada_agrega_historico():
     at = AppTest.from_file(APP, default_timeout=60).run()
-    at.toggle[0].set_value(True).run()
+    at.toggle(key="vista_avanzada").set_value(True).run()
     assert not at.exception
     assert "Histórico" in [t.label for t in at.tabs]

@@ -176,3 +176,12 @@ def test_barrera_aprueba_frases_de_la_evidencia_real(real_config):
         paquete = _get_evidence(cid, params, real_config)
         result = guard.check(" ".join(paquete["frases_base"]), paquete)
         assert result.aprobada, (cid, result)
+
+
+def test_perfiles_del_comparador_bloquea_sin_evidencia(real_config):
+    rows = {(p["producto"], p["canal"], p["rango_edad"]): p for p in RealPredictor(real_config).strategy_profiles()}
+    assert rows[("Costco", "Costco", "02| Young 25-30")]["disponible"] is True
+    assert rows[("Costco", "Costco", "02| Young 25-30")]["resultado"] == "r.Reca champ"
+    bloqueado = rows[("Joy", "TMK", "02| Young 25-30")]
+    assert bloqueado["disponible"] is False and "soporte común" in bloqueado["motivo"]
+    assert rows[("Oro", "F2F", "01| Young < 25")]["disponible"] is False  # no aparece en la ventana

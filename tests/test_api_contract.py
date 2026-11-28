@@ -149,3 +149,10 @@ def test_modo_real_sin_modelos_responde_503(tmp_path):
     c = TestClient(create_app(config=config, predictor=RealPredictor(config), llm=fake_llm))
     r = c.post("/predecir", json={"perfiles": [PERFIL]})
     assert r.status_code == 503 and "Fase 2" in r.json()["detalle"]
+
+
+def test_perfiles_del_comparador(client):
+    r = client.get("/comparar/perfiles")
+    assert r.status_code == 200
+    data = schemas.PerfilesEstrategiaRespuesta.model_validate(r.json())
+    assert len(data.perfiles) == 12 * 12 * 3 and data.disponibles + data.bloqueados == len(data.perfiles)
