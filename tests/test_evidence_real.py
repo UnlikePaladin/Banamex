@@ -401,7 +401,7 @@ def real_config(tmp_path):
     """Configuración en modo real con datos y modelos en una carpeta temporal."""
     config = copy.deepcopy(load_config())
     config["evidence_mode"] = "real"
-    for key in ("raw_data", "processed_dir", "models_dir"):
+    for key in ("raw_data", "processed_dir", "models_dir", "reports_dir"):
         config["paths"][key] = str(tmp_path / key)
     return config
 

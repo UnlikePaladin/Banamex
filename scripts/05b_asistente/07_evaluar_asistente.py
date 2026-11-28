@@ -47,6 +47,30 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+# ===== 2. Lote de evaluación (solo con evidencia real) =====
+def register_eval_batch(questions: pd.DataFrame, config: dict) -> None:
+    """Registra un lote real con el identificador que usan las preguntas de C6.
+
+    Por qué: con evidencia simulada, C6 devuelve el ejemplo de data/mock/; con evidencia real,
+    summarize_batch necesita un lote cargado en la sesión. Se predicen con el predictor real los
+    perfiles de los ejemplos (src/evidence/batches.py guarda el lote en memoria).
+    """
+    from api.backend import make_predictor
+    from src.evidence.batches import register_batch
+    from src.evidence.service import load_mocks
+
+    lotes = sorted({x for x in questions["lote_sesion"] if x})
+    mocks = load_mocks(get_path(config, "mock_dir"))
+    perfiles = [mocks["evidencia_c1"]["parametros"]["perfil"], mocks["evidencia_no_evaluable"]["parametros"]["perfil"],
+                {**mocks["evidencia_c1"]["parametros"]["perfil"], "producto": "Clasica", "canal": "Branch",
+                 "rango_edad": "03| Mature >30"}]
+    frame = pd.DataFrame([{**p, "id_perfil": f"E{i}", "vintage": None, "cuentas_planeadas": 100}
+                          for i, p in enumerate(perfiles, start=1)])
+    results = make_predictor(config).predict(frame)
+    for lote in lotes:
+        register_batch(results, lote_id=lote)
+
+
 # ===== 3. Gráficas =====
 def make_charts(detail: pd.DataFrame, out_dir: Path) -> list:
     """Histograma de latencia por pregunta (Plotly, HTML)."""
@@ -80,6 +104,8 @@ def main() -> int:
         print(f"ERROR: falta {eval_path}. Corre antes 06_conjunto_evaluacion.py.")
         return 1
     questions = load_eval_set(eval_path)
+    if config["evidence_mode"] == "real":
+        register_eval_batch(questions, config)
 
     # ===== 2. Correr y medir =====
     progress = lambda i, n: print(f"\r  Pregunta {i} de {n}", end="", flush=True)

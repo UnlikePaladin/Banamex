@@ -44,7 +44,9 @@ def variable_label(variable: str) -> str:
     Usa profiles.VARIABLES_ENTRADA; si la variable no está ahí (por ejemplo, una variable
     auxiliar del modelo), devuelve su nombre con los guiones bajos cambiados por espacios.
     """
-    return profiles.VARIABLES_ENTRADA.get(variable, str(variable).replace("_", " "))
+    # "familia" (Recalibration o DARIA) es variable del modelo pero no clave del perfil.
+    extra = {"familia": "familia de estrategia"}
+    return profiles.VARIABLES_ENTRADA.get(variable, extra.get(variable, str(variable).replace("_", " ")))
 
 
 def join_labels(labels: Sequence[str]) -> str:

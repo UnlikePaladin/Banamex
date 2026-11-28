@@ -57,7 +57,10 @@ def build_questions(mocks: dict) -> list:
     """
     p_c1 = mocks["evidencia_c1"]["parametros"]["perfil"]
     p_d2 = mocks["evidencia_no_evaluable"]["parametros"]["perfil"]
-    p_c4 = {k: p_c1[k] for k in ("producto", "canal", "rango_edad")}
+    # Perfil de C4 en el soporte común de S4 (cuentas en r.Reca champ y en DARIA 1.6 en la ventana
+    # aleatoria): el del ejemplo simulado de C4. El perfil de C1 (Costco/Costco/25-30) queda fuera.
+    p_c4 = dict(mocks["evidencia_c4"]["parametros"]["perfil"])
+    s_c4 = {**p_c1, **p_c4}
     lote = mocks["evidencia_c6"]["parametros"]["lote_id"]
     R, A, N = "respondida", "abstenida", "no_soportada"
     c3 = lambda d, a, b: {"dimension": d, "valor_a": a, "valor_b": b}
@@ -95,9 +98,12 @@ def build_questions(mocks: dict) -> list:
          c3("rango_edad", "01| Young < 25", "03| Mature >30")),
         ("Diferencia entre el canal TMK y el canal F2F en mora", c3("canal", "TMK", "F2F")),
     ]]
-    q += [("Compara Teleton con Beyond en Over30", "catalogo", "C3", c3("producto", "Teleton", "Beyond"), None, "", A)]
+    # Sin evidencia con datos reales: DARIA 2.0 no tiene cohortes maduras a 6 meses. (Con evidencia
+    # simulada este caso recibe el ejemplo base de C3; la medición oficial es con evidencia real.)
+    q += [("Compara DARIA 2.0 con r.Reca champ en Over30", "catalogo", "C3", c3("estrategia", "DARIA 2.0", "r.Reca champ"),
+           None, "", A)]
     # C4 — estrategia sugerida
-    q += [(t, "catalogo", "C4", {"perfil": p_c4}, p_c1, "", R) for t in [
+    q += [(t, "catalogo", "C4", {"perfil": p_c4}, s_c4, "", R) for t in [
         "¿Qué estrategia conviene para este perfil?",
         "¿Qué estrategia me sugieres para este perfil?",
         "¿Cuál es la estrategia sugerida para este perfil?",

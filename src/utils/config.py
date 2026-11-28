@@ -1,6 +1,7 @@
 """Lectura de la configuración del proyecto (configs/config.json)."""
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
@@ -20,7 +21,13 @@ def load_config(path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
     """
     config_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
     with open(config_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        config = json.load(f)
+    # Sobrescrituras opcionales por variable de entorno (las usa tests/conftest.py para que las pruebas
+    # no dependan del modo guardado en el archivo): BANAMEX_EVIDENCE_MODE y BANAMEX_PREDICTION_MODE.
+    for key, env in (("evidence_mode", "BANAMEX_EVIDENCE_MODE"), ("prediction_mode", "BANAMEX_PREDICTION_MODE")):
+        if os.environ.get(env):
+            config[key] = os.environ[env]
+    return config
 
 
 def get_path(config: Dict[str, Any], key: str) -> Path:
