@@ -81,7 +81,7 @@ En `configs/config.json`:
 - `prediction_mode`: `"mock"` usa resultados de ejemplo (la interfaz lo avisa en un recuadro amarillo); `"real"` usa los modelos publicados en `models/` y las salidas de las Fases 2 y 3 (`src/serving/engine.py`).
 - `evidence_mode`: `"mock"` usa los paquetes de `data/mock/`; `"real"` usa las funciones de evidencia de `src/evidence/` (Fase 5A).
 
-**Antes de pasar a `"real"`:** los binarios de los modelos (`models/**/modelo.json`), `data/processed/` y `reports/` no van a git. Pon el CSV en `data/raw/` y corre en esta máquina `python scripts/run_fase.py 1`, `2` y `3` (o pide los artefactos a Luis). Si falta algo, la API responde 503 con la lista exacta de archivos y el script que genera cada uno.
+**Antes de pasar a `"real"`:** los binarios de los modelos (`models/**/modelo.json`), `data/processed/` y `reports/` no van a git. **No vuelvas a entrenar** (`run_fase.py 2`): Optuna no da los mismos hiperparámetros en otra máquina y se publicaría otro modelo distinto del que aprobó Luis. Copia de la máquina de Luis los `modelo.json` de las versiones publicadas (`models/s1/actual.json` y `models/s3/actual.json`) y las salidas de las Fases 2 y 3 (`data/processed/` y `reports/03_estrategia_y_explicabilidad/`). La Fase 1 (limpieza, determinista) sí se puede correr con el CSV en `data/raw/`. Si falta algo, la API responde 503 con la lista exacta de archivos.
 
 ## 7. Comprobación final
 

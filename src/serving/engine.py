@@ -278,10 +278,10 @@ def list_missing_inputs(config: Dict[str, Any]) -> List[str]:
     for name in ("s1", "s3"):
         found = current(models, name)
         if found is None or not (found[0] / "modelo.json").exists():
-            missing.append(f"models/{name}/<versión>/modelo.json (Fase 2; el binario no va a git: corre la fase en esta máquina)")
+            missing.append(f"models/{name}/<versión publicada>/modelo.json (Fase 2; el binario no va a git: cópialo de la máquina de Luis; no vuelvas a entrenar, porque saldría otra versión)")
     for path in [processed / "s1_modelado.csv", processed / "s3_modelado.csv", processed / "shap_s3.csv",
                  reports / "shap_s3_importancia_global.csv", reports / "s4_sugerencia.csv",
                  reports / "s4_metodo2_prediccion.csv", reports / "s4_perfiles.csv"]:
         if not path.exists():
-            missing.append(f"{path.name}: {PRODUCED_BY[path.name]}")
+            missing.append(f"{path.name}: {PRODUCED_BY[path.name]}; cópialo de Luis o, si ya tienes sus modelos, corre ese script")
     return missing
