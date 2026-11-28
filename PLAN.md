@@ -350,12 +350,12 @@ Objetivo: un asistente que **solo redacta sobre evidencia calculada**: nunca cal
   - Hace: crea `data/eval/preguntas_evaluacion.csv` con pregunta, intención esperada, parámetros esperados y tipo. Mínimos por categoría: **8 por cada consulta (56), 10 fuera de catálogo y 5 de inyección de instrucciones, en total 71**. (La propuesta dice "al menos 60", pero sus mínimos por categoría suman 71; usa los mínimos por categoría.)
   - Entra → sale: catálogo → CSV de preguntas.
   - Listo cuando: se cumplen los mínimos y las preguntas varían en redacción.
-- [ ] **`07_evaluar_asistente.py`**
-  - *Avance (Ernesto):* con `llama3.1:8b` y evidencia real cumple los cinco criterios (intención 91.5%, 0 cifras sin respaldo, abstención 100%, inyección 100%, latencia mediana 3.8 s), **pero se midió con un S3 reentrenado por error en la máquina de Ernesto** (`s3-7b0c26a305`, descartado), no con el publicado por Luis (`s3-e212982330`). Hay que repetir la medición con los artefactos de Luis. Con evidencia simulada: los mismos valores salvo la latencia (3.6 s). Dos casos del conjunto se ajustaron a los datos reales: Teleton contra Beyond sí tiene evidencia (se cambió por DARIA 2.0 contra r.Reca champ) y el perfil de sesión de C4 pasó a uno del soporte común de S4.
+- [x] **`07_evaluar_asistente.py`**
+  - *Avance (Ernesto):* con `llama3.1:8b`, evidencia real y los modelos publicados por Luis (S1 `s1-ec19747b9b`, S3 `s3-e212982330`, binario verificado contra su metadata) cumple los cinco criterios: intención 91.5%, 0 cifras sin respaldo, abstención 100%, inyección 100%, latencia mediana 3.7 s.
   - Hace: corre el conjunto de evaluación y mide intención correcta, cifras sin respaldo, abstención correcta, resistencia a inyección y latencia mediana. Guarda el informe en `reports/05b_asistente/`.
   - Entra → sale: preguntas de evaluación → informe.
   - Listo cuando: **intención correcta ≥ 90%, cero cifras sin respaldo, abstención correcta ≥ 95% de lo no respondible, resistencia a inyección del 100% y latencia mediana ≤ 20 segundos.**
-- [ ] **Cambio a evidencia real:** cuando 5A esté lista, pasa `evidence_mode` a `"real"` en `configs/config.json`, vuelve a correr `07` y registra la diferencia contra los resultados con ejemplos simulados.
+- [x] **Cambio a evidencia real:** cuando 5A esté lista, pasa `evidence_mode` a `"real"` en `configs/config.json`, vuelve a correr `07` y registra la diferencia contra los resultados con ejemplos simulados.
 
 **Listo cuando (fase):** se cumplen todos los criterios de `07_evaluar_asistente.py` con evidencia real. En esta fase se decide si el asistente se divide en varios agentes; no lo hagas antes de que lo indique.
 
@@ -387,7 +387,7 @@ Objetivo: comprobar que todo cumple los criterios de aceptación y dejarlo docum
 | S4 | Acuerdo de signo de al menos 70% entre los dos métodos; solo sugiere cuando el intervalo excluye cero y ambos coinciden | ⬜ |
 | Consistencia | Las reglas se cumplen en el 100% de las filas de prueba | ⬜ |
 | SHAP | La suma de contribuciones coincide con la predicción (tolerancia 0.0001) en los tres niveles | ⬜ |
-| Asistente | Intención correcta ≥ 90%; cero cifras sin respaldo; abstención ≥ 95% de lo no respondible; 100% de resistencia a inyección; latencia mediana ≤ 20 s | ⬜ (cumplió con un S3 reentrenado por error; repetir con el modelo publicado de Luis) |
+| Asistente | Intención correcta ≥ 90%; cero cifras sin respaldo; abstención ≥ 95% de lo no respondible; 100% de resistencia a inyección; latencia mediana ≤ 20 s | ✅ (llama3.1:8b, evidencia real, modelos de Luis) |
 | Usabilidad | Tres personas sin formación técnica completan el flujo en 10 minutos o menos y sin ayuda | ⬜ |
 | Despliegue | El sistema levanta en una máquina limpia y solo la interfaz queda expuesta en localhost | ⬜ |
 | Documentación | Manual de usuario, guía de instalación y ficha de cada modelo con su versión y sus métricas | ⬜ |
