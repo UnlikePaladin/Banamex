@@ -23,7 +23,7 @@ def _button(at, label):
 def test_app_flujo_completo():
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Cargar perfiles", "Resultados", "Comparar estrategias", "Asistente"]
+    assert [t.label for t in at.tabs] == ["1. Cargar perfiles", "2. Resultados", "3. Comparar estrategias", "4. Preguntar al asistente"]
     assert any("SIMULADOS" in w.value for w in at.warning)
 
     # Cargar el perfil de ejemplo -> resultados en sesión.

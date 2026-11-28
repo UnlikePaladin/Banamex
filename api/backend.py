@@ -12,6 +12,7 @@ Las frases de lectura se generan por plantilla (sin modelo de lenguaje).
 """
 
 import hashlib
+import math
 import json
 from typing import Any, Dict, List, Optional
 
@@ -58,6 +59,7 @@ def fmt_pct(rate: float) -> str:
 def reading_phrase(row: Dict[str, Any]) -> str:
     """Frase de lectura en español por plantilla, sin lenguaje causal."""
     parts = []
+    row = {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in row.items()}
     if row.get("linea_promedio") is not None:
         parts.append(f"Línea promedio esperada: {fmt_money(row['linea_promedio'])} pesos por cuenta")
     if row.get("monto_total") is not None:
@@ -162,6 +164,9 @@ class MockPredictor:
                 "nivel_riesgo": pred["nivel_riesgo"], "contribuciones": contributions, "frases": frases,
                 "nota": NOTA_SHAP, "versiones": VERSIONES_SIMULADAS, "simulado": True}
 
+    def risk_thresholds(self) -> Dict[str, float]:
+        return dict(UMBRALES_SIMULADOS)
+
     def strategy_profiles(self) -> List[Dict[str, Any]]:
         """Todos los perfiles del comparador; en modo simulado todos están disponibles."""
         return [{"producto": p, "canal": c, "rango_edad": e, "disponible": True, "resultado": "Simulado", "motivo": None}
@@ -239,6 +244,10 @@ class RealPredictor:
         return {"perfil": perfil, "estado": "ok", "tasa_impago": pred["tasa_impago"], "nivel_riesgo": pred["nivel_riesgo"],
                 "contribuciones": contributions, "frases": frases, "nota": result["frases"]["nota"],
                 "versiones": versiones, "simulado": False}
+
+    def risk_thresholds(self) -> Dict[str, float]:
+        """Umbrales del metadata.json de S3 publicado (Fase 2)."""
+        return dict(self._engine().context["thresholds"])
 
     def strategy_profiles(self) -> List[Dict[str, Any]]:
         """Todos los perfiles producto × canal × edad, con su resultado en S4 o el motivo del bloqueo.

@@ -139,6 +139,12 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         return data
 
     # ===== Servicios =====
+    def _thresholds() -> Dict[str, float]:
+        try:
+            return predictor.risk_thresholds()
+        except ModelsNotPublished:
+            return {}
+
     @app.get("/estado", response_model=schemas.EstadoSistema)
     def estado():
         settings = get_settings(config)
@@ -149,6 +155,7 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         return {"prediction_mode": config.get("prediction_mode", "mock"), "evidence_mode": config["evidence_mode"],
                 "modelos_publicados": published_models(config), "ollama": ollama,
                 "limites": {"max_upload_mb": max_mb, "max_perfiles_por_lote": max_profiles, "codificacion": "UTF-8"},
+                "umbrales_riesgo": _thresholds(),
                 "simulado": predictor.simulado or config["evidence_mode"] == "mock"}
 
     @app.get("/plantilla/perfiles.csv")

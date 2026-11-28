@@ -185,3 +185,12 @@ def test_perfiles_del_comparador_bloquea_sin_evidencia(real_config):
     bloqueado = rows[("Joy", "TMK", "02| Young 25-30")]
     assert bloqueado["disponible"] is False and "soporte común" in bloqueado["motivo"]
     assert rows[("Oro", "F2F", "01| Young < 25")]["disponible"] is False  # no aparece en la ventana
+
+
+def test_lote_mixto_con_y_sin_cuentas_planeadas(real_config):
+    client = TestClient(create_app(config=real_config, predictor=RealPredictor(real_config),
+                                   llm=lambda m, s=None: (_ for _ in ()).throw(RuntimeError())))
+    r = client.post("/predecir", json={"perfiles": [{**PERFIL, "cuentas_planeadas": 10}, PERFIL]})
+    assert r.status_code == 200
+    a, b = r.json()["resultados"]
+    assert a["monto_total"] == 10 * a["linea_promedio"] and b["monto_total"] is None

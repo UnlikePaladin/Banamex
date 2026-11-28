@@ -1,0 +1,11 @@
+# Tema de la interfaz (lo lee Streamlit desde la raíz del repo; run_app.py corre ahí).
+[theme]
+base = "light"
+primaryColor = "#0F5C6E"
+backgroundColor = "#FBFBF9"
+secondaryBackgroundColor = "#F0F2F4"
+textColor = "#1D2633"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false

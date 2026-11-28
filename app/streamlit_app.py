@@ -20,6 +20,7 @@ import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
+from app import charts  # noqa: E402
 from app.client import ApiClient, ApiError  # noqa: E402
 from app.glossary import (AVISO_APOYO, AVISO_SIMULADO, CONFIANZA_ICONO, GLOSARIO, RIESGO_COLOR,  # noqa: E402
                           RIESGO_ICONO)
@@ -48,7 +49,9 @@ def results_frame() -> pd.DataFrame:
 
 
 # ===== 2. Barra lateral =====
-def sidebar(client: ApiClient) -> bool:
+def sidebar(client: ApiClient):
+    """Opciones y estado del sistema. Devuelve (vista avanzada, umbrales de riesgo)."""
+    thresholds: Dict[str, float] = {}
     st.sidebar.header("Opciones")
     advanced = st.sidebar.toggle("Vista avanzada", value=False, key="vista_avanzada",
                                  help="Muestra todas las columnas, la explicación detallada y la comparación histórica.")
@@ -61,17 +64,17 @@ def sidebar(client: ApiClient) -> bool:
         st.sidebar.write(f"Asistente ({ollama['modelo']}): {icon} {ollama['servidor']}"
                          + ("" if ollama["modelo_descargado"] else " · sin modelo: responderá con plantillas"))
         st.session_state["simulado"] = status["simulado"]
+        thresholds = status.get("umbrales_riesgo") or {}
     except ApiError as exc:
         st.sidebar.error(str(exc))
     with st.sidebar.expander("Glosario"):
         for term, text in GLOSARIO.items():
             st.markdown(f"**{term}:** {text}")
-    return advanced
+    return advanced, thresholds
 
 
 # ===== 3. Carga de CSV =====
 def tab_upload(client: ApiClient) -> None:
-    st.subheader("1. Carga tus perfiles")
     st.write("Sube un archivo CSV (UTF-8, hasta 50 MB) con una fila por perfil. "
              "Descarga la plantilla para ver las columnas.")
     try:
@@ -101,7 +104,7 @@ def tab_upload(client: ApiClient) -> None:
         return
     st.session_state.update(resultados=body["resultados"], lote_id=body["lote_id"], validacion=None,
                             perfil=None, simulado=body["simulado"] or st.session_state["simulado"])
-    st.success(f"Listo: {body['resumen']['perfiles_totales']} perfiles calculados. Abre la pestaña «Resultados».")
+    st.success(f"Listo: {body['resumen']['perfiles_totales']} perfiles calculados. Abre «2. Resultados».")
 
 
 def show_findings(findings: list) -> None:
@@ -113,97 +116,115 @@ def show_findings(findings: list) -> None:
 
 
 # ===== 4. Resultados =====
-def risk_chart(df: pd.DataFrame) -> go.Figure:
-    counts = df["nivel_riesgo"].value_counts().reindex(NIVELES, fill_value=0)
-    fig = go.Figure(go.Bar(x=[RIESGO_ICONO[n] for n in NIVELES], y=counts.values, text=counts.values,
-                           marker_color=[RIESGO_COLOR[n] for n in NIVELES]))
-    fig.update_layout(title="Perfiles por nivel de riesgo", yaxis_title="Perfiles", height=320, margin=dict(t=50, b=20))
-    return fig
-
-
-def rate_chart(df: pd.DataFrame) -> go.Figure:
-    data = df.dropna(subset=["tasa_impago"])
-    fig = go.Figure(go.Bar(x=data["id_perfil"], y=data["tasa_impago"] * 100,
-                           marker_color=[RIESGO_COLOR.get(n, "#888") for n in data["nivel_riesgo"]],
-                           text=[f"{v * 100:.1f}%" for v in data["tasa_impago"]]))
-    fig.update_layout(title="Tasa de impago esperada a 6 meses por perfil (%)", yaxis_title="%", height=320,
-                      margin=dict(t=50, b=20))
-    return fig
-
-
 def display_table(df: pd.DataFrame, advanced: bool) -> pd.DataFrame:
-    """Tabla para mostrar: niveles con color y texto, tasas en %, nombres en español."""
+    """Tabla para mostrar: niveles con color y texto, impago como "de cada 100", nombres en español."""
     view = df.copy()
     view["nivel_riesgo"] = view["nivel_riesgo"].map(RIESGO_ICONO).fillna("⚪ No evaluable")
     view["confianza"] = view["confianza"].map(CONFIANZA_ICONO).fillna("—")
     view["tasa_impago"] = view["tasa_impago"] * 100
-    simple = ["id_perfil", "producto", "canal", "rango_edad", "linea_promedio", "monto_total", "tasa_impago",
-              "nivel_riesgo", "confianza", "estrategia_sugerida", "frase_lectura"]
+    simple = ["id_perfil", "producto", "canal", "rango_edad", "rango_score", "tasa_impago", "nivel_riesgo",
+              "confianza", "linea_promedio", "monto_total", "estrategia_sugerida"]
     return view if advanced else view[simple]
 
 
 COLUMN_CONFIG = {
     "id_perfil": st.column_config.TextColumn("Perfil"),
-    "linea_promedio": st.column_config.NumberColumn("Línea promedio ($)", format="%,.0f", help=GLOSARIO["Línea promedio"]),
-    "monto_total": st.column_config.NumberColumn("Monto total ($)", format="%,.0f", help=GLOSARIO["Monto total"]),
-    "tasa_impago": st.column_config.NumberColumn("Tasa de impago (%)", format="%.1f", help=GLOSARIO["Tasa de impago"]),
-    "nivel_riesgo": st.column_config.TextColumn("Nivel de riesgo", help=GLOSARIO["Nivel de riesgo"]),
+    "producto": st.column_config.TextColumn("Producto"),
+    "canal": st.column_config.TextColumn("Canal"),
+    "rango_edad": st.column_config.TextColumn("Edad"),
+    "rango_score": st.column_config.TextColumn("Score"),
+    "tasa_impago": st.column_config.NumberColumn(
+        "Atrasos esperados (de cada 100)", format="%.1f",
+        help="De cada 100 cuentas de este perfil, cuántas se espera que se atrasen más de 30 días en sus primeros 6 meses."),
+    "nivel_riesgo": st.column_config.TextColumn("Riesgo", help=GLOSARIO["Nivel de riesgo"]),
     "confianza": st.column_config.TextColumn("Confianza", help=GLOSARIO["Confianza"]),
+    "linea_promedio": st.column_config.NumberColumn("Línea por cuenta ($)", format="%,.0f", help=GLOSARIO["Línea promedio"]),
+    "monto_total": st.column_config.NumberColumn("Crédito total ($)", format="%,.0f", help=GLOSARIO["Monto total"]),
     "estrategia_sugerida": st.column_config.TextColumn("Estrategia sugerida", help=GLOSARIO["Estrategia sugerida"]),
     "frase_lectura": st.column_config.TextColumn("Lectura", width="large"),
-    "rango_edad": st.column_config.TextColumn("Rango de edad"),
     "cuentas_planeadas": st.column_config.NumberColumn("Cuentas planeadas", help=GLOSARIO["Cuentas planeadas"]),
 }
 
 
-def tab_results(client: ApiClient, advanced: bool) -> None:
-    df = results_frame()
-    if df.empty:
-        st.info("Todavía no hay resultados. Carga un CSV en la pestaña «Cargar perfiles».")
-        return
-    st.subheader("2. Resultados del lote")
+def batch_summary(df: pd.DataFrame) -> str:
+    """Resumen del lote en una frase."""
     evaluated = df[df["estado"] == "ok"]
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Perfiles", len(df))
-    c2.metric("Riesgo evaluado", len(evaluated), help=GLOSARIO["No evaluable"])
-    c3.metric("Alertas de revisión (Crítico)", int(df["alerta_revision"].sum()), help=GLOSARIO["Nivel de riesgo"])
+    high = int(evaluated["nivel_riesgo"].isin(["Alto", "Crítico"]).sum())
     totals = df["monto_total"].dropna()
-    c4.metric("Monto total esperado ($)", f"{totals.sum():,.0f}" if len(totals) else "—", help=GLOSARIO["Monto total"])
+    parts = [f"**{len(df)}** perfil{'es' if len(df) != 1 else ''} calculado{'s' if len(df) != 1 else ''}"]
+    if len(evaluated):
+        parts.append(f"**{high}** con riesgo Alto o Crítico")
+    if len(df) - len(evaluated):
+        parts.append(f"{len(df) - len(evaluated)} sin evaluación de riesgo")
+    if len(totals):
+        parts.append(f"crédito total esperado **${totals.sum():,.0f}**")
+    return " · ".join(parts) + "."
 
-    st.dataframe(display_table(df, advanced), column_config=COLUMN_CONFIG, hide_index=True, use_container_width=True)
-    st.download_button("Exportar resultados a CSV", df[RESULT_COLUMNS].to_csv(index=False).encode("utf-8"),
-                       file_name=f"resultados_{st.session_state['lote_id']}.csv", mime="text/csv",
-                       help="Incluye todas las columnas de salida, con las versiones de modelo y de datos.")
-    left, right = st.columns(2)
-    left.plotly_chart(risk_chart(df), use_container_width=True)
-    right.plotly_chart(rate_chart(df), use_container_width=True)
 
-    st.subheader("Detalle de un perfil")
-    selected = st.selectbox("Elige un perfil (también queda seleccionado para el asistente)", df["id_perfil"].tolist())
-    row = df[df["id_perfil"] == selected].iloc[0].to_dict()
-    perfil = {k: row[k] for k in profiles.PERFIL_CLAVES}
-    st.session_state["perfil"] = perfil
-    st.info(row["frase_lectura"])
+def profile_detail(client: ApiClient, row: Dict[str, Any], thresholds: Dict[str, float], advanced: bool) -> None:
+    """Ficha de un perfil: cifras en lenguaje claro, termómetro de riesgo y factores del modelo."""
+    st.markdown(f"#### {row['producto']} por {row['canal']}, {row['rango_edad']}, score {row['rango_score']}")
+    st.caption(f"Estrategia {row['estrategia']} · segmento {row['segmento_estrategia']}")
     if row["estado"] != "ok":
+        st.warning(f"No se puede estimar el riesgo de este perfil. {row['motivo']}")
+        if row.get("linea_promedio") is not None and not pd.isna(row["linea_promedio"]):
+            st.metric("Línea por cuenta", f"${row['linea_promedio']:,.0f}")
         return
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Atrasos esperados", f"{charts.per100(row['tasa_impago'])} de cada 100",
+              help="Cuentas que se espera que se atrasen más de 30 días en sus primeros 6 meses.")
+    c2.metric("Línea por cuenta", f"${row['linea_promedio']:,.0f}", help=GLOSARIO["Línea promedio"])
+    monto = row.get("monto_total")
+    c3.metric("Crédito total", f"${monto:,.0f}" if monto is not None and not pd.isna(monto) else "—",
+              help=GLOSARIO["Monto total"] + " Indica las cuentas planeadas en el CSV para calcularlo.")
+    if thresholds:
+        st.plotly_chart(charts.risk_thermometer(row["tasa_impago"], row["nivel_riesgo"], thresholds),
+                        use_container_width=True, config={"displayModeBar": False})
+    st.markdown(f"Confianza **{row['confianza']}**: {GLOSARIO['Confianza'].split(': ', 1)[-1]}")
+    if row.get("alerta_revision"):
+        st.error("Riesgo Crítico: se recomienda revisar este perfil. La herramienta no aprueba ni rechaza créditos.")
     try:
-        explanation = client.explicar(perfil)
+        explanation = client.explicar({k: row[k] for k in profiles.PERFIL_CLAVES})
     except ApiError as exc:
         st.error(str(exc))
         return
-    st.markdown("**¿Qué factores usa el modelo para este perfil?** "
-                f"<abbr title=\"{GLOSARIO['SHAP']}\">(SHAP)</abbr>", unsafe_allow_html=True)
-    for frase in explanation["frases"]:
-        st.write("• " + frase)
+    if explanation.get("contribuciones"):
+        st.plotly_chart(charts.factors_chart(explanation["contribuciones"]), use_container_width=True,
+                        config={"displayModeBar": False})
     st.caption(explanation["nota"])
-    if advanced and explanation["contribuciones"]:
-        contrib = pd.DataFrame(explanation["contribuciones"])
-        fig = go.Figure(go.Bar(x=contrib["contribucion_logit"], y=contrib["variable"] + " = " + contrib["valor"],
-                               orientation="h", marker_color=["#c62828" if d == "sube" else "#2e7d32"
-                                                              for d in contrib["direccion"]]))
-        fig.update_layout(title="Contribuciones al modelo de impago (escala logit; dirección y tamaño relativo)",
-                          height=320, margin=dict(t=50, b=20))
-        st.plotly_chart(fig, use_container_width=True)
+    if advanced:
+        with st.expander("Frases de lectura del modelo"):
+            for frase in explanation["frases"]:
+                st.write("• " + frase)
+
+
+def tab_results(client: ApiClient, advanced: bool, thresholds: Dict[str, float]) -> None:
+    df = results_frame()
+    if df.empty:
+        st.info("Todavía no hay resultados. En «Cargar perfiles» sube un CSV o prueba con el perfil de ejemplo.")
+        return
+    st.markdown(batch_summary(df))
+    evaluated = df[df["estado"] == "ok"]
+    left, right = st.columns([2, 3], gap="large")
+    with left:
+        if len(evaluated):
+            st.plotly_chart(charts.risk_distribution(evaluated["nivel_riesgo"], thresholds), use_container_width=True,
+                            config={"displayModeBar": False})
+    with right:
+        st.markdown("##### Perfiles del lote")
+        st.dataframe(display_table(df, advanced), column_config=COLUMN_CONFIG, hide_index=True,
+                     use_container_width=True, height=min(38 * (len(df) + 1) + 4, 320))
+        st.download_button("Exportar resultados a CSV", df[RESULT_COLUMNS].to_csv(index=False).encode("utf-8"),
+                           file_name=f"resultados_{st.session_state['lote_id']}.csv", mime="text/csv",
+                           help="Incluye todas las columnas de salida, con las versiones de modelo y de datos.")
+    st.divider()
+    labels = {r["id_perfil"]: f"{r['id_perfil']}: {r['producto']} · {r['canal']} · {r['rango_edad']}"
+              for r in df.to_dict("records")}
+    selected = st.selectbox("Ver el detalle de un perfil (queda seleccionado para el asistente)", list(labels),
+                            format_func=labels.get)
+    row = df[df["id_perfil"] == selected].iloc[0].to_dict()
+    st.session_state["perfil"] = {k: row[k] for k in profiles.PERFIL_CLAVES}
+    profile_detail(client, row, thresholds, advanced)
 
 
 # ===== 5. Comparador de estrategias =====
@@ -219,9 +240,8 @@ def profile_label(p: Dict[str, Any]) -> str:
 
 
 def tab_compare(client: ApiClient) -> None:
-    st.subheader("3. Comparar estrategias para un perfil")
-    st.write("Compara r.Reca champ y DARIA 1.6 sobre producto, canal y rango de edad, solo con la ventana de "
-             "asignación aleatoria (202511–202607). Solo se sugiere una estrategia si la diferencia es concluyente.")
+    st.markdown("¿Con qué estrategia de adquisición se atrasan menos las cuentas de un perfil? "
+                "Compara **r.Reca champ** y **DARIA 1.6** con los clientes que se asignaron al azar a cada una.")
     try:
         data = strategy_profiles(client)
     except ApiError as exc:
@@ -254,20 +274,49 @@ def tab_compare(client: ApiClient) -> None:
     if result["estado"] != "ok":
         st.warning(result["motivo"])
         return
-    st.success(result["frases"][0])
-    for frase in result["frases"][1:]:
-        st.write(frase)
-    tasas = pd.DataFrame(result["tasas"])
-    fig = go.Figure([go.Bar(name=m, x=g["estrategia"], y=g["tasa_over30"] * 100,
-                            text=[f"{v * 100:.1f}%" for v in g["tasa_over30"]])
-                     for m, g in tasas.groupby("metodo")])
-    fig.update_layout(barmode="group", title="Tasa de Over30 a 6 meses por estrategia (%)", height=320)
-    st.plotly_chart(fig, use_container_width=True)
+    show_strategy_result(result)
+
+
+def show_strategy_result(result: Dict[str, Any]) -> None:
+    """Resultado del comparador: conclusión, atrasos por estrategia y la diferencia frente al cero."""
+    sugerida = result["estrategia_sugerida"]
+    if sugerida in charts.ESTRATEGIA:
+        st.success(f"**Estrategia sugerida: {sugerida}.** En este perfil tuvo menos cuentas atrasadas y la diferencia "
+                   "es clara. Es una sugerencia para el análisis, no una decisión.")
+    else:
+        st.info("**Sin diferencia concluyente.** Las dos estrategias dan resultados parecidos para este perfil, "
+                "o los dos métodos no coinciden. No se sugiere ninguna.")
+    observed = {t["estrategia"]: t["tasa_over30"] for t in result["tasas"] if t["metodo"] == "observado"}
+    predicted = {t["estrategia"]: t["tasa_over30"] for t in result["tasas"] if t["metodo"] == "prediccion"}
+    st.markdown("##### De cada 100 cuentas de este perfil, ¿cuántas se atrasaron más de 30 días en 6 meses?")
+    cols = st.columns(2)
+    for col, name in zip(cols, ["r.Reca champ", "DARIA 1.6"]):
+        color = charts.ESTRATEGIA[name]
+        estimate = (f"El modelo estima {charts.per100(predicted[name])}." if name in predicted else "")
+        col.markdown(
+            f"<div class='estrategia' style='border-left:6px solid {color}'>"
+            f"<div class='estrategia-nombre' style='color:{color}'>{name}</div>"
+            f"<div class='estrategia-cifra'>{charts.per100(observed[name])}</div>"
+            f"<div class='estrategia-pie'>de cada 100, observado en la ventana aleatoria. {estimate}</div></div>",
+            unsafe_allow_html=True)
+    if result.get("intervalo_inferior") is not None:
+        st.plotly_chart(charts.strategy_difference(result["diferencia_tasa"], result["intervalo_inferior"],
+                                                   result["intervalo_superior"]),
+                        use_container_width=True, config={"displayModeBar": False})
+    with st.expander("¿Cómo se decide?"):
+        st.markdown(
+            "- Solo se usan las vintages **202511 a 202607**, cuando los clientes se asignaron **al azar** a una u otra "
+            "estrategia. Así la diferencia no se debe a que llegaron clientes distintos.\n"
+            "- **Observado:** lo que pasó en esas cuentas. **Estimado por el modelo:** la tasa que predice S3 para las "
+            "mismas cuentas; sirve de segunda opinión.\n"
+            "- Se sugiere una estrategia **solo si** el rango probable de la diferencia (intervalo de 95%) no cruza el "
+            "cero **y** los dos métodos apuntan al mismo lado.")
+        for frase in result["frases"][1:]:
+            st.caption(frase)
 
 
 # ===== 6. Asistente =====
 def tab_chat(client: ApiClient) -> None:
-    st.subheader("4. Pregúntale al asistente")
     perfil, lote = st.session_state.get("perfil"), st.session_state.get("lote_id")
     st.caption(f"Perfil seleccionado: {perfil['producto'] + ' · ' + perfil['canal'] if perfil else 'ninguno'} · "
                f"Lote: {lote or 'ninguno'}. El asistente solo redacta sobre cifras ya calculadas.")
@@ -321,21 +370,40 @@ def tab_history(client: ApiClient) -> None:
 
 
 # ===== 8. Programa principal =====
+CSS = """
+<style>
+  .block-container {padding-top: 1.6rem; max-width: 1180px;}
+  h1 {font-size: 1.9rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0;}
+  h4 {margin-top: 0.4rem;}
+  [data-testid="stMetricValue"] {font-size: 1.6rem; font-weight: 650;}
+  [data-testid="stMetricLabel"] p {font-size: 0.9rem; color: #5E6A78;}
+  .stTabs [data-baseweb="tab-list"] {gap: 1.4rem; border-bottom: 1px solid #E3E6EA;}
+  .stTabs [data-baseweb="tab"] {font-size: 1rem; padding: 0.6rem 0.1rem;}
+  .estrategia {background: #FFFFFF; padding: 0.9rem 1.1rem; border-radius: 6px; margin-bottom: 0.6rem;}
+  .estrategia-nombre {font-weight: 650; font-size: 1rem;}
+  .estrategia-cifra {font-size: 2.6rem; font-weight: 700; line-height: 1.1; color: #1D2633;}
+  .estrategia-pie {color: #5E6A78; font-size: 0.88rem;}
+</style>
+"""
+
+
 def main() -> None:
     st.set_page_config(page_title="Inteligencia crediticia", page_icon="💳", layout="wide")
+    st.markdown(CSS, unsafe_allow_html=True)
     init_state()
     client = get_client()
-    st.title("Inteligencia crediticia · Tarjetas de crédito")
+    st.title("Riesgo y línea para perfiles de tarjeta de crédito")
     st.caption(AVISO_APOYO)
-    advanced = sidebar(client)
+    advanced, thresholds = sidebar(client)
     if st.session_state["simulado"]:
         st.warning(AVISO_SIMULADO)
-    names = ["Cargar perfiles", "Resultados", "Comparar estrategias", "Asistente"] + (["Histórico"] if advanced else [])
+    names = ["1. Cargar perfiles", "2. Resultados", "3. Comparar estrategias", "4. Preguntar al asistente"] + \
+        (["Histórico"] if advanced else [])
     tabs = st.tabs(names)
     with tabs[0]:
         tab_upload(client)
     with tabs[1]:
-        tab_results(client, advanced)
+        tab_results(client, advanced, thresholds)
     with tabs[2]:
         tab_compare(client)
     with tabs[3]:

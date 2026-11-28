@@ -247,6 +247,8 @@ class EstadoSistema(BaseModel):
     modelos_publicados: Dict[str, Optional[str]]
     ollama: Dict[str, Any]
     limites: Dict[str, Any]
+    umbrales_riesgo: Dict[str, float] = Field(default_factory=dict,
+                                              description="Límites p50, p80 y p95 de la tasa (Bajo ≤ p50 < Medio ≤ p80 < Alto ≤ p95 < Crítico).")
     simulado: bool
 
 
