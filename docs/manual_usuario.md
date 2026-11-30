@@ -8,53 +8,28 @@ Esta herramienta estima, para **perfiles de adquisición** de tarjetas de crédi
 
 Abre <http://127.0.0.1:8501> en el navegador (quien la instaló debe haber levantado la API y la interfaz; ver `docs/guia_instalacion.md`). Si arriba aparece un recuadro amarillo que dice **Datos SIMULADOS**, las cifras son de ejemplo.
 
-## 2. Cargar perfiles
+## 2. Cómo está organizada
 
-1. En la pestaña **Cargar perfiles**, pulsa **Descargar plantilla CSV**.
-2. Llénala en Excel u otro programa: una fila por perfil. Columnas obligatorias: `estrategia`, `segmento_estrategia`, `producto`, `canal`, `rango_edad`, `rango_score`. Opcionales: `id_perfil`, `vintage` (AAAAMM) y `cuentas_planeadas` (si la llenas, se calcula el monto total).
-3. Guárdala como **CSV UTF-8 (delimitado por comas)**, de hasta 50 MB.
-4. Súbela y pulsa **Validar y calcular**.
+La barra de la izquierda tiene las secciones. Cada página empieza diciendo para qué sirve y qué pasos seguir.
 
-Si el archivo tiene problemas, verás una tabla con **qué falló, en qué fila y qué hacer**. Corrige y vuelve a subirlo: un archivo con errores nunca se calcula. Las columnas que no están en la plantilla se descartan y se avisa.
-
-Para probar sin archivo, pulsa **Probar con el perfil de ejemplo**.
-
-## 3. Ver resultados
-
-En **Resultados**:
-
-- Arriba, los totales: perfiles, cuántos se pudieron evaluar en riesgo, alertas de revisión y monto total.
-- La tabla muestra cada perfil con su **lectura** en una frase. Pasa el cursor sobre el título de cada columna para ver qué significa.
-- El **nivel de riesgo** se muestra con color y texto: 🟢 Bajo, 🟡 Medio, 🟠 Alto, 🔴 Crítico. La **confianza** dice cuánta historia respalda el resultado: 🟢 Alta, 🟡 Media, 🔴 Baja.
-- "No evaluable" significa que no se puede estimar el riesgo (por ejemplo, DARIA 2.0 todavía no tiene 6 meses de historia).
-- Elige un perfil en **Detalle de un perfil** para ver qué factores usa el modelo. Esas explicaciones describen cómo usa las variables el modelo; no indican causas.
-- **Exportar resultados a CSV** descarga todas las columnas, con las versiones de modelo y de datos.
-
-## 4. Comparar estrategias
-
-En **Comparar estrategias**, elige producto, canal y rango de edad y pulsa **Comparar**. La herramienta solo sugiere una estrategia cuando la diferencia es concluyente; si no, dice **Sin diferencia concluyente**.
-
-## 5. Preguntar al asistente
-
-En **Asistente**, pulsa una pregunta de ejemplo o escribe la tuya. El asistente puede:
-
-| Puedes preguntar | Ejemplo |
+| Sección | Para qué sirve |
 |---|---|
-| Por qué un perfil tiene su riesgo | ¿Por qué este perfil tiene riesgo alto? |
-| Cómo se relaciona una variable con el impago | ¿Cómo afecta el canal a la tasa de impago? |
-| Comparar dos grupos | Compara Costco con Home Depot en Over30 |
-| Qué estrategia conviene | ¿Qué estrategia conviene para este perfil? |
-| Evolución de una vintage | ¿Cómo evoluciona Over30 en la vintage 202506? |
-| Resumen del lote cargado | Resume los resultados del lote |
-| Qué significa un término | ¿Qué significa GCL? |
+| **Inicio** | Qué hace la herramienta, cómo se leen las cifras y a dónde ir. |
+| **Evaluar › Un perfil** | Eliges estrategia, segmento, score, producto, canal y edad, y pulsas «Calcular». Ves el termómetro de riesgo, la línea esperada, el crédito total y los factores que más pesan. |
+| **Evaluar › Un lote (CSV)** | Subes un CSV con muchos perfiles (descarga la plantilla). Si hay errores, ves qué falló, en qué fila y qué hacer. Luego ves el resumen, la tabla y exportas. |
+| **Analizar › Comparar estrategias** | Buscas un perfil (producto · canal · edad). Los marcados con 🔒 no tienen datos de las dos estrategias. Ves la conclusión, los atrasos de cada estrategia y si la diferencia es clara. |
+| **Analizar › Preguntar al asistente** | Escribes una pregunta o pulsas una idea. Si pides «grafica…», la respuesta trae una gráfica hecha con las mismas cifras verificadas. |
+| **Ayuda › Glosario y guía** | Términos, cómo leer cada gráfica y qué no hace la herramienta. |
+| **Ayuda › Histórico (avanzado)** | Para analistas: compara lo que pasó con lo que estima el modelo. |
 
-"Este perfil" es el que elegiste en **Resultados**. El asistente solo usa cifras ya calculadas; si no tiene datos verificados, lo dice y no responde. En **Detalles** de cada respuesta ves la función, los parámetros y las versiones usadas.
+## 3. Cómo leer las cifras
 
-## 6. Vista avanzada
+- **Atrasos esperados «9.7 de cada 100»:** de cada 100 cuentas del perfil, se espera que unas 10 se atrasen más de 30 días en sus primeros 6 meses.
+- **Termómetro de riesgo:** cuatro zonas (Bajo, Medio, Alto, Crítico) con sus límites; la línea negra es el perfil. Crítico solo pide revisión.
+- **Factores:** a la derecha lo que el modelo asocia con más atrasos; a la izquierda, con menos. No son causas.
+- **Diferencia entre estrategias:** si la barra no cruza el centro (0), la diferencia es clara.
 
-En la barra lateral, **Vista avanzada** muestra todas las columnas, la gráfica de contribuciones y la pestaña **Histórico**, que compara la tasa observada de un CSV histórico (esquema del diccionario, hasta 50 MB) contra la predicha.
-
-## 7. Si algo falla
+## 4. Si algo falla
 
 | Mensaje | Qué hacer |
 |---|---|

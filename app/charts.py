@@ -15,7 +15,8 @@ import plotly.graph_objects as go
 INK = "#1D2633"
 MUTED = "#5E6A78"
 GRID = "#E3E6EA"
-PAPER = "#FBFBF9"
+PAPER = "#FFFFFF"
+ACCENT = "#0F5C6E"
 NIVELES = ["Bajo", "Medio", "Alto", "Crítico"]
 RIESGO = {"Bajo": "#2E7D5B", "Medio": "#C49A1C", "Alto": "#D2691E", "Crítico": "#B3261E"}
 ESTRATEGIA = {"r.Reca champ": "#2F5DA8", "DARIA 1.6": "#8B4BB8"}
@@ -43,7 +44,8 @@ def _layout(fig: go.Figure, title: str, height: int) -> go.Figure:
 
 
 # ===== Termómetro de riesgo de un perfil =====
-def risk_thermometer(rate: float, level: str, thresholds: Dict[str, float]) -> go.Figure:
+def risk_thermometer(rate: float, level: str, thresholds: Dict[str, float], marker: str = "Este perfil",
+                     title: str = "¿Qué tan riesgoso es? Atrasos de más de 30 días en 6 meses, de cada 100 cuentas") -> go.Figure:
     """Barra con las zonas de riesgo (límites reales) y una marca donde cae el perfil.
 
     Eje: cuentas que se atrasan más de 30 días en 6 meses, de cada 100.
@@ -63,11 +65,10 @@ def risk_thermometer(rate: float, level: str, thresholds: Dict[str, float]) -> g
     value = rate * 100
     fig.add_shape(type="line", x0=value, x1=value, y0=-0.05, y1=1.05, line={"color": INK, "width": 3})
     fig.add_annotation(x=value, y=1.08, yanchor="bottom", showarrow=False,
-                       text=f"<b>Este perfil: {per100(rate)} de cada 100</b>", font={"size": 13, "color": INK})
+                       text=f"<b>{marker}: {per100(rate)} de cada 100</b>", font={"size": 13, "color": INK})
     fig.update_xaxes(range=[0, top], showgrid=False, showticklabels=False, zeroline=False)
     fig.update_yaxes(range=[-0.35, 1.45], visible=False)
-    return _layout(fig, "¿Qué tan riesgoso es? Cuentas que se atrasan más de 30 días en sus primeros 6 meses, de cada 100",
-                   190)
+    return _layout(fig, title, 190)
 
 
 # ===== Distribución del lote =====
@@ -145,3 +146,69 @@ def strategy_difference(diff: float, low: float, high: float) -> go.Figure:
     fig.update_xaxes(range=[-span, span], showgrid=False, zeroline=False, showticklabels=False)
     fig.update_yaxes(range=[0.25, 1.6], visible=False)
     return _layout(fig, "¿La diferencia es clara? Si la barra no cruza la línea del centro, sí", 200)
+
+
+# ===== Gráficas del asistente (a partir de la especificación de src/assistant/charts.py) =====
+def bars(spec: Dict[str, Any]) -> go.Figure:
+    """Barras horizontales; tasas como "de cada 100", conteos tal cual."""
+    is_rate = spec.get("formato") == "tasa"
+    pairs = list(zip(spec["categorias"], spec["valores"]))
+    if spec.get("ordenar"):
+        pairs.sort(key=lambda p: p[1], reverse=True)
+    categories = [c for c, _ in pairs]
+    values = [v * 100 if is_rate else v for _, v in pairs]
+    if spec.get("colores") == "riesgo":
+        colors = [RIESGO.get(c, MUTED) for c in categories]
+    elif spec.get("colores") == "extremos" and len(values) > 2:
+        # La más alta en rojo y la más baja en verde; el resto en gris para no competir.
+        hi, lo = max(values), min(values)
+        colors = [RIESGO["Crítico"] if v == hi else RIESGO["Bajo"] if v == lo else "#AEB6C0" for v in values]
+    else:
+        colors = [ACCENT] * len(values)
+    text = [f"{v:.1f} de cada 100" if is_rate else f"{v:,.0f}" for v in values]
+    fig = go.Figure(go.Bar(y=categories, x=values, orientation="h", marker_color=colors, text=text,
+                           textposition="outside", cliponaxis=False, hoverinfo="skip"))
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(visible=False, range=[0, (max(values) if values else 1) * 1.35])
+    return _layout(fig, spec["titulo"], 90 + 34 * len(values))
+
+
+def line(spec: Dict[str, Any]) -> go.Figure:
+    """Línea de la tasa acumulada por mes, con el valor en cada punto."""
+    y = [v * 100 for v in spec["y"]]
+    fig = go.Figure(go.Scatter(x=spec["x"], y=y, mode="lines+markers+text", line={"color": ACCENT, "width": 3},
+                               marker={"size": 8, "color": ACCENT}, text=[f"{v:.1f}" for v in y],
+                               textposition="top center", hoverinfo="skip"))
+    fig.update_xaxes(title={"text": spec.get("eje_x", ""), "font": {"color": MUTED}}, showgrid=False, dtick=1)
+    fig.update_yaxes(title={"text": "de cada 100 cuentas", "font": {"color": MUTED}}, gridcolor=GRID,
+                     range=[0, (max(y) if y else 1) * 1.2])
+    return _layout(fig, spec["titulo"], 340)
+
+
+def strategy_bars(spec: Dict[str, Any]) -> go.Figure:
+    names = list(spec["tasas"])
+    values = [spec["tasas"][n] * 100 for n in names]
+    fig = go.Figure(go.Bar(x=names, y=values, marker_color=[ESTRATEGIA.get(n, MUTED) for n in names],
+                           text=[f"{v:.1f} de cada 100" for v in values], textposition="outside", cliponaxis=False,
+                           hoverinfo="skip"))
+    fig.update_yaxes(visible=False, range=[0, max(values) * 1.3])
+    return _layout(fig, spec["titulo"], 300)
+
+
+def figures_from_spec(spec: Dict[str, Any]) -> List[go.Figure]:
+    """Figuras de Plotly para una especificación de gráfica del asistente."""
+    tipo = spec.get("tipo")
+    if tipo == "factores":
+        filas = [{"variable": f["variable"], "valor": f["valor"], "contribucion_logit": f["contribucion"]}
+                 for f in spec["filas"]]
+        return [factors_chart(filas)]
+    if tipo == "barras":
+        return [bars(spec)]
+    if tipo == "linea":
+        return [line(spec)]
+    if tipo == "estrategia":
+        figs = [strategy_bars(spec)]
+        if spec.get("inferior") is not None:
+            figs.append(strategy_difference(spec["diferencia"], spec["inferior"], spec["superior"]))
+        return figs
+    return []

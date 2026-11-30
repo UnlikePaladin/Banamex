@@ -1,4 +1,4 @@
-"""Prueba de la app de Streamlit contra la API simulada en el mismo proceso (tarea 4.7)."""
+"""Pruebas de la app de Streamlit contra la API simulada en el mismo proceso (tarea 4.7)."""
 
 import pytest
 
@@ -16,31 +16,44 @@ def inprocess_api(monkeypatch):
     monkeypatch.setenv("BANAMEX_SIN_MODELO", "1")
 
 
+def _app(page=None):
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    if page:
+        at.switch_page(page).run()
+    assert not at.exception, at.exception
+    return at
+
+
 def _button(at, label):
     return next(b for b in at.button if b.label == label)
 
 
-def test_app_flujo_completo():
-    at = AppTest.from_file(APP, default_timeout=60).run()
-    assert not at.exception
-    assert [t.label for t in at.tabs] == ["1. Cargar perfiles", "2. Resultados", "3. Comparar estrategias", "4. Preguntar al asistente"]
-    assert any("SIMULADOS" in w.value for w in at.warning)
-
-    # Cargar el perfil de ejemplo -> resultados en sesión.
-    _button(at, "Probar con el perfil de ejemplo").click().run()
-    assert not at.exception
-    assert at.session_state["lote_id"] and len(at.session_state["resultados"]) == 1
-    assert at.session_state["perfil"]["producto"] == "Costco"  # perfil seleccionado para el asistente
-
-    # Pregunta de ejemplo como botón -> respuesta del asistente.
-    _button(at, "Resume los resultados del lote").click().run()
-    assert not at.exception
-    question, answer = at.session_state["chat"][-1]
-    assert answer["consulta_id"] == "C6" and answer["estado"] == "respondida"
+@pytest.mark.parametrize("page", [None, "views/perfil.py", "views/lote.py", "views/estrategias.py",
+                                  "views/asistente.py", "views/ayuda.py", "views/historico.py"])
+def test_cada_pagina_carga(page):
+    _app(page)
 
 
-def test_vista_avanzada_agrega_historico():
-    at = AppTest.from_file(APP, default_timeout=60).run()
-    at.toggle(key="vista_avanzada").set_value(True).run()
+def test_evaluar_un_perfil():
+    at = _app("views/perfil.py")
+    _button(at, "Calcular").click().run()
     assert not at.exception
-    assert "Histórico" in [t.label for t in at.tabs]
+    assert at.session_state["perfil_resultado"]["estado"] == "ok"
+    assert at.session_state["perfil"]["estrategia"] == "r.Reca champ"
+
+
+def test_lote_y_asistente_con_grafica():
+    at = _app("views/lote.py")
+    _button(at, "Probar con un ejemplo").click().run()
+    assert not at.exception and at.session_state["lote_id"]
+    at.switch_page("views/asistente.py").run()
+    _button(at, "Grafica la evolución de Over30 en la vintage 202506").click().run()
+    assert not at.exception
+    _, answer = at.session_state["chat"][-1]
+    assert answer["consulta_id"] == "C5" and answer["grafica"]["tipo"] == "linea"
+
+
+def test_comparar_estrategias():
+    at = _app("views/estrategias.py")
+    _button(at, "Comparar").click().run()
+    assert not at.exception and at.session_state["comparacion"]["estado"] == "ok"

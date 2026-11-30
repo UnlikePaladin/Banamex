@@ -73,6 +73,10 @@ class ApiClient:
             raise ApiError(f"La API respondió con error {status}: {detail}")
         return True, body
 
+    def predecir(self, perfiles: list) -> Dict[str, Any]:
+        """Predice perfiles enviados como JSON (lista de dicts con las claves del perfil)."""
+        return self._ok("POST", "/predecir", json={"perfiles": perfiles})
+
     def explicar(self, perfil: Dict[str, Any]) -> Dict[str, Any]:
         return self._ok("POST", "/explicar", json=perfil)
 

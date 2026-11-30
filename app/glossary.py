@@ -18,7 +18,7 @@ GLOSARIO = {
 }
 
 RIESGO_ICONO = {"Bajo": "🟢 Bajo", "Medio": "🟡 Medio", "Alto": "🟠 Alto", "Crítico": "🔴 Crítico"}
-RIESGO_COLOR = {"Bajo": "#2e7d32", "Medio": "#f9a825", "Alto": "#ef6c00", "Crítico": "#c62828"}
+RIESGO_COLOR = {"Bajo": "#2E7D5B", "Medio": "#C49A1C", "Alto": "#D2691E", "Crítico": "#B3261E"}
 CONFIANZA_ICONO = {"Alta": "🟢 Alta", "Media": "🟡 Media", "Baja": "🔴 Baja"}
 
 AVISO_APOYO = ("Herramienta de apoyo al análisis: estima resultados para perfiles de adquisición. "

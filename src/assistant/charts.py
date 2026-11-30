@@ -65,7 +65,7 @@ def chart_for(paquete: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         rows = [r for r in _rows(tabla) if r.get("tasa_observada") is not None]
         return {"tipo": "barras", "titulo": f"Cuentas que se atrasan más de 30 días en 6 meses, por {variable.replace('_', ' ')}",
                 "categorias": [str(r[variable]) for r in rows], "valores": [r["tasa_observada"] for r in rows],
-                "formato": "tasa", "colores": None,
+                "formato": "tasa", "colores": "extremos", "ordenar": True,
                 "nota": "Tasas observadas en cohortes maduras. Es una comparación descriptiva, no causal."}
     if cid == "C3" and tabla:
         rows = _rows(tabla)
