@@ -132,8 +132,9 @@ class Figures:
         out: Dict[str, Any] = {}
         health, calib = _csv(folder / "salud_modelo.csv"), _csv(folder / "calibracion_por_vintage.csv")
         if health is not None and calib is not None:
-            total = calib[calib["estrategia"] == "Total"] if "estrategia" in calib else calib
-            by_strategy = calib[calib["estrategia"] != "Total"] if "estrategia" in calib else calib
+            # Mismo formato que escribe 01_monitoreo_modelo.py: el total va con STRATEGY = "Total".
+            total = calib[calib["STRATEGY"] == "Total"].drop(columns="STRATEGY")
+            by_strategy = calib[calib["STRATEGY"] != "Total"]
             out["salud"] = [to_json(health_table_chart(health)),
                             to_json(calibration_chart(by_strategy, total, self.config.get("monitoreo", {})))]
         else:

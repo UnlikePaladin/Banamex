@@ -276,6 +276,14 @@ class RealEngine:
             return {"disponible": False, "reentrenar": False,
                     "motivo": "El monitoreo del modelo no está disponible en esta máquina (falta salud_modelo.csv)."}
         table = pd.read_csv(path, encoding="utf-8").sort_values("VINTAGE")
+        # Solo cuenta el monitoreo del modelo publicado. El del modelo de evaluación (versión de
+        # 01_monitoreo_modelo.py con la base sintética) es una demostración: ese modelo no vio DARIA
+        # 1.6 y marca "Reentrenar" por perfiles raros, aunque el modelo en uso sí los vio.
+        monitored = str(table["modelo_monitoreado"].iloc[0]) if "modelo_monitoreado" in table and len(table) else ""
+        if "publicado" not in monitored:
+            return {"disponible": True, "reentrenar": False, "modelo_monitoreado": monitored,
+                    "motivo": "El monitoreo disponible es del modelo de evaluación (demostración); no se usa para "
+                              "decidir si el asistente se abstiene."}
         with_evidence = table[table["estado"] != NO_EVIDENCE].tail(recent)
         flagged = with_evidence[with_evidence["estado"] == RETRAIN]
         if len(flagged):
@@ -283,7 +291,9 @@ class RealEngine:
             return {"disponible": True, "reentrenar": True, "vintage": int(row["VINTAGE"]),
                     "motivo": f"El monitoreo marca el modelo de riesgo para reentrenar (vintage {int(row['VINTAGE'])}: "
                               f"{row['motivo']}). Mientras se revisa, no doy estimaciones de riesgo."}
-        return {"disponible": True, "reentrenar": False, "motivo": None}
+        latest = table.iloc[-1]
+        return {"disponible": True, "reentrenar": False, "modelo_monitoreado": monitored,
+                "ultima_vintage": int(latest["VINTAGE"]), "ultimo_estado": str(latest["estado"]), "motivo": None}
 
     # ===== Estrategia (S4) =====
     def strategy(self, perfil: Dict[str, Any]) -> Optional[Dict[str, Any]]:
