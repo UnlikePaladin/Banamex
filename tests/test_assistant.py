@@ -15,7 +15,7 @@ MOCKS = load_mocks(get_path(load_config(), "mock_dir"))
 PERFIL_C1 = MOCKS["evidencia_c1"]["parametros"]["perfil"]
 PERFIL_DARIA2 = MOCKS["evidencia_no_evaluable"]["parametros"]["perfil"]
 CHAT_KEYS = {"respuesta", "estado", "consulta_id", "funcion", "parametros", "versiones", "estado_evidencia",
-             "motivo", "barrera", "consultas_disponibles", "simulado"}
+             "motivo", "barrera", "consultas_disponibles", "simulado", "grafica"}
 
 
 def fake_llm(writer_text=None, classifier=None):
@@ -215,3 +215,30 @@ def test_chat_evidencia_real_no_disponible_se_abstiene():
         raise NotImplementedError("falta base_estandar.csv (Fase 1)")
     r = chat.answer("Compara Costco con Home Depot en Over30", llm=fake_llm(), evidence_fn=sin_insumos)
     assert r["estado"] == "abstenida" and "Fase 1" in r["motivo"]
+
+
+# ===== Herramienta de gráficas =====
+@pytest.mark.parametrize("cid, tipo", [("C1", "factores"), ("C2", "barras"), ("C3", "barras"), ("C4", "estrategia"),
+                                       ("C5", "linea"), ("C6", "barras"), ("C7", None)])
+def test_grafica_por_consulta(cid, tipo):
+    from src.assistant.charts import chart_for
+    spec = chart_for(MOCKS[f"evidencia_{cid.lower()}"])
+    assert (spec or {}).get("tipo") == tipo
+
+
+def test_grafica_solo_con_cifras_del_paquete():
+    from src.assistant.charts import chart_for
+    paquete = MOCKS["evidencia_c5"]
+    spec = chart_for(paquete)
+    tabla = paquete["tablas"][0]["filas"]
+    assert spec["x"] == [f[0] for f in tabla] and spec["y"] == [f[3] for f in tabla]
+    assert chart_for(MOCKS["evidencia_no_evaluable"]) is None
+
+
+def test_chat_devuelve_grafica_y_detecta_pedido():
+    from src.assistant.charts import wants_chart
+    r = chat.answer("Grafícame cómo evoluciona Over30 en la vintage 202506", llm=fake_llm(), **SESION)
+    assert r["consulta_id"] == "C5" and r["grafica"]["tipo"] == "linea"
+    assert wants_chart("¿Me puedes mostrar una gráfica del lote?") and not wants_chart("¿Qué significa GCL?")
+    r = chat.answer("Grafica qué significa GCL", llm=fake_llm())
+    assert r["grafica"] is None and "no tiene gráfica" in r["respuesta"]

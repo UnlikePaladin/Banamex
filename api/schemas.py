@@ -237,6 +237,8 @@ class ChatRespuesta(BaseModel):
     barrera: Barrera
     consultas_disponibles: List[str] = []
     simulado: bool
+    grafica: Optional[Dict[str, Any]] = Field(
+        default=None, description="Especificación de la gráfica (src/assistant/charts.py); cifras solo del paquete.")
 
 
 # ===== Estado del sistema =====

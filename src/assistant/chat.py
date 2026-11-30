@@ -21,6 +21,7 @@ import time
 from typing import Any, Callable, Dict, Optional
 
 from src.assistant import guard, templates, writer
+from src.assistant.charts import chart_for, wants_chart
 from src.assistant.intent import Intent, classify
 from src.assistant.llm import LLM, LLMUnavailable, make_ollama_llm
 from src.evidence import CONSULTAS, get_evidence, validate_evidence
@@ -34,7 +35,7 @@ def _base_response() -> Dict[str, Any]:
         "respuesta": "", "estado": "no_soportada", "consulta_id": None, "funcion": None,
         "parametros": {}, "versiones": {}, "estado_evidencia": None, "motivo": None,
         "barrera": {"aprobada": True, "cifras_sin_respaldo": [], "uso_plantilla": False},
-        "consultas_disponibles": [], "simulado": False,
+        "consultas_disponibles": [], "simulado": False, "grafica": None,
     }
 
 
@@ -112,6 +113,11 @@ def answer(question: str, perfil: Optional[Dict[str, Any]] = None, lote_id: Opti
     else:
         out["barrera"] = {"aprobada": False, "cifras_sin_respaldo": [], "uso_plantilla": True}
         out["respuesta"] = templates.verified_answer(paquete)
+
+    # ===== Herramienta de gráficas (cifras solo del paquete) =====
+    out["grafica"] = chart_for(paquete)
+    if out["grafica"] is None and wants_chart(question):
+        out["respuesta"] += " (Esta consulta no tiene gráfica: es una definición.)"
     return out
 
 

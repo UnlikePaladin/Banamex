@@ -39,7 +39,7 @@ from src.evidence.service import load_mocks  # noqa: E402
 from src.utils import get_path, load_config, set_seed  # noqa: E402
 
 CAMPOS_CHAT = {"respuesta", "estado", "consulta_id", "funcion", "parametros", "versiones", "estado_evidencia",
-               "motivo", "barrera", "consultas_disponibles", "simulado"}
+               "motivo", "barrera", "consultas_disponibles", "simulado", "grafica"}
 
 
 def parse_args() -> argparse.Namespace:

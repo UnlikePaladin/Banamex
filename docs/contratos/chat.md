@@ -64,6 +64,7 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 | `barrera` | objeto | `aprobada` (si el texto redactado pasó), `cifras_sin_respaldo` (las cifras rechazadas, como texto) y `uso_plantilla` (si se mostró la respuesta de plantilla). |
 | `consultas_disponibles` | lista | Solo con `no_soportada`: ejemplos de lo que sí se puede preguntar (uno por consulta del catálogo). |
 | `simulado` | booleano | Copia de `simulado` del paquete; la app avisa cuando la respuesta usa datos simulados. |
+| `grafica` | objeto o `null` | Gráfica que acompaña la respuesta, generada por la herramienta `src/assistant/charts.py` **solo con `cifras` y `tablas` del paquete** (tipos `factores`, `barras`, `linea`, `estrategia`). `null` si la consulta no tiene gráfica (C7) o el chat no respondió. *Agregado al integrar las Fases 1–3.* |
 
 ---
 
