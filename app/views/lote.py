@@ -5,7 +5,7 @@ import streamlit as st
 
 from app import charts
 from app.client import ApiError
-from app.glossary import CONFIANZA_ICONO, GLOSARIO, RIESGO_ICONO
+from app.glossary import CONFIANZA_COLOR, GLOSARIO, RIESGO_COLOR
 from app.ui import get_client, page_header, profile_result, show_findings, thresholds
 from src.data import profiles
 from src.evidence.batches import RESULT_COLUMNS
@@ -42,7 +42,7 @@ if data is not None:
             ok, body = None, None
             st.error(str(exc))
     if ok is False:
-        st.error(body["resumen"])
+        st.error(body["resumen"], icon=":material/error:")
         st.markdown("Corrige estos problemas en el archivo y vuelve a subirlo. Un archivo con errores nunca se calcula.")
         show_findings(body["hallazgos"])
     elif ok:
@@ -50,7 +50,7 @@ if data is not None:
 
 rows = st.session_state.get("resultados")
 if not rows:
-    st.info("Todavía no hay un lote calculado. Sube un archivo o prueba con el ejemplo.")
+    st.info("Todavía no hay un lote calculado. Sube un archivo o prueba con el ejemplo.", icon=":material/upload_file:")
     st.stop()
 
 df = pd.DataFrame(rows, columns=RESULT_COLUMNS)
@@ -70,12 +70,16 @@ with left:
                         config={"displayModeBar": False})
 with right:
     view = df.copy()
-    view["nivel_riesgo"] = view["nivel_riesgo"].map(RIESGO_ICONO).fillna("⚪ No evaluable")
-    view["confianza"] = view["confianza"].map(CONFIANZA_ICONO).fillna("—")
+    view["nivel_riesgo"] = view["nivel_riesgo"].fillna("No evaluable")
+    view["confianza"] = view["confianza"].fillna("—")
     view["tasa_impago"] = view["tasa_impago"] * 100
     cols = ["id_perfil", "producto", "canal", "rango_edad", "tasa_impago", "nivel_riesgo", "confianza",
             "linea_promedio", "monto_total"]
-    st.dataframe(view[cols], hide_index=True, use_container_width=True, height=min(38 * (len(df) + 1) + 4, 330),
+    # Riesgo y confianza con el color de su nivel (texto coloreado, no emojis).
+    colors = {**RIESGO_COLOR, **CONFIANZA_COLOR}
+    styled = view[cols].style.map(lambda v: f"color: {colors[v]}; font-weight: 600" if v in colors else "",
+                                  subset=["nivel_riesgo", "confianza"])
+    st.dataframe(styled, hide_index=True, use_container_width=True, height=min(38 * (len(df) + 1) + 4, 330),
                  column_config={
                      "id_perfil": "Perfil", "producto": "Producto", "canal": "Canal", "rango_edad": "Edad",
                      "tasa_impago": st.column_config.NumberColumn("Atrasos (de cada 100)", format="%.1f",

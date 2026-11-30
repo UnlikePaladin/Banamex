@@ -13,19 +13,19 @@ st.markdown(
     "herramienta estima la línea de crédito, el riesgo de atraso a 6 meses y qué estrategia rinde mejor, y explica "
     "por qué. Es apoyo al análisis: no aprueba ni rechaza créditos.</p>", unsafe_allow_html=True)
 if status.get("simulado"):
-    st.warning("Datos simulados: las cifras son de ejemplo.")
+    st.warning("Datos simulados: las cifras son de ejemplo.", icon=":material/science:")
 
 st.markdown("#### ¿Qué quieres hacer?")
 cols = st.columns(2, gap="medium")
 opciones = [
     ("views/perfil.py", "Evaluar un perfil", "Elige las características de un perfil y obtén su riesgo, su línea "
-     "esperada y los factores que más pesan.", "🧮"),
+     "esperada y los factores que más pesan.", ":material/calculate:"),
     ("views/lote.py", "Evaluar un lote", "Sube un CSV con muchos perfiles, revisa el resumen y exporta los "
-     "resultados.", "📄"),
+     "resultados.", ":material/upload_file:"),
     ("views/estrategias.py", "Comparar estrategias", "¿Con r.Reca champ o con DARIA 1.6 se atrasan menos las cuentas "
-     "de un perfil?", "⚖️"),
+     "de un perfil?", ":material/compare_arrows:"),
     ("views/asistente.py", "Preguntar al asistente", "Haz preguntas en español; responde con cifras verificadas y "
-     "gráficas.", "💬"),
+     "gráficas.", ":material/forum:"),
 ]
 for i, (page, title, text, icon) in enumerate(opciones):
     with cols[i % 2].container(border=True):

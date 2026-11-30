@@ -95,4 +95,4 @@ if result:
             st.session_state["pregunta_pendiente"] = question
             st.switch_page("views/asistente.py")
 else:
-    st.info("Elige las características y pulsa «Calcular».")
+    st.info("Elige las características y pulsa «Calcular».", icon=":material/tune:")

@@ -17,9 +17,11 @@ GLOSARIO = {
     "No evaluable": "No se puede estimar el riesgo: por ejemplo DARIA 2.0, que todavía no tiene 6 meses de historia.",
 }
 
-RIESGO_ICONO = {"Bajo": "🟢 Bajo", "Medio": "🟡 Medio", "Alto": "🟠 Alto", "Crítico": "🔴 Crítico"}
+# Etiquetas de texto (sin emojis); el color lo pone la interfaz con RIESGO_COLOR / CONFIANZA_COLOR.
+RIESGO_ICONO = {"Bajo": "● Bajo", "Medio": "● Medio", "Alto": "● Alto", "Crítico": "● Crítico"}
 RIESGO_COLOR = {"Bajo": "#2E7D5B", "Medio": "#C49A1C", "Alto": "#D2691E", "Crítico": "#B3261E"}
-CONFIANZA_ICONO = {"Alta": "🟢 Alta", "Media": "🟡 Media", "Baja": "🔴 Baja"}
+CONFIANZA_ICONO = {"Alta": "● Alta", "Media": "● Media", "Baja": "● Baja"}
+CONFIANZA_COLOR = {"Alta": "#2E7D5B", "Media": "#C49A1C", "Baja": "#B3261E"}
 
 AVISO_APOYO = ("Herramienta de apoyo al análisis: estima resultados para perfiles de adquisición. "
                "No aprueba ni rechaza créditos ni predice clientes individuales.")

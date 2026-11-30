@@ -33,18 +33,18 @@ def footer() -> None:
                 "créditos. Todo corre en esta computadora.</div>", unsafe_allow_html=True)
 
 
-st.set_page_config(page_title="Riesgo de tarjetas", page_icon="💳", layout="wide")
+st.set_page_config(page_title="Riesgo de tarjetas", page_icon=":material/credit_card:", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
 init_state()
 # Enlaces directos (sin menús desplegables): un clic lleva a cada página.
 pages = [
-    st.Page("views/inicio.py", title="Inicio", icon="🏠", default=True),
-    st.Page("views/perfil.py", title="Evaluar un perfil", icon="🧮"),
-    st.Page("views/lote.py", title="Evaluar un lote", icon="📄"),
-    st.Page("views/estrategias.py", title="Comparar estrategias", icon="⚖️"),
-    st.Page("views/asistente.py", title="Asistente", icon="💬"),
-    st.Page("views/ayuda.py", title="Ayuda", icon="📘"),
-    st.Page("views/historico.py", title="Histórico", icon="🗂️"),
+    st.Page("views/inicio.py", title="Inicio", icon=":material/home:", default=True),
+    st.Page("views/perfil.py", title="Evaluar un perfil", icon=":material/calculate:"),
+    st.Page("views/lote.py", title="Evaluar un lote", icon=":material/upload_file:"),
+    st.Page("views/estrategias.py", title="Comparar estrategias", icon=":material/compare_arrows:"),
+    st.Page("views/asistente.py", title="Asistente", icon=":material/forum:"),
+    st.Page("views/ayuda.py", title="Ayuda", icon=":material/menu_book:"),
+    st.Page("views/historico.py", title="Histórico", icon=":material/history:"),
 ]
 # Barra de navegación fija arriba: siempre visible, también en pantallas angostas.
 navigation = st.navigation(pages, position="top")

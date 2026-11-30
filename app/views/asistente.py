@@ -40,12 +40,13 @@ if question:
         except ApiError as exc:
             st.error(str(exc))
 
-ESTADO = {"respondida": "Respuesta verificada", "abstenida": "No hay datos suficientes para responder",
-          "no_soportada": "Fuera de lo que puedo responder"}
+ESTADO = {"respondida": ":material/verified: Respuesta verificada",
+          "abstenida": ":material/block: No hay datos suficientes para responder",
+          "no_soportada": ":material/help: Fuera de lo que puedo responder"}
 for i, (q, r) in enumerate(reversed(st.session_state["chat"])):
-    with st.chat_message("user"):
+    with st.chat_message("user", avatar=":material/person:"):
         st.write(q)
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar=":material/smart_toy:"):
         st.caption(ESTADO.get(r["estado"], r["estado"]))
         st.write(r["respuesta"])
         for example in r["consultas_disponibles"]:

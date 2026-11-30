@@ -13,7 +13,7 @@ import streamlit as st
 
 from app import charts
 from app.client import ApiClient, ApiError
-from app.glossary import CONFIANZA_ICONO, GLOSARIO, RIESGO_ICONO
+from app.glossary import CONFIANZA_COLOR, GLOSARIO, RIESGO_COLOR
 from src.data import profiles
 
 CSS = """
@@ -40,6 +40,8 @@ CSS = """
   .estrategia-pie { color:var(--muted); font-size:0.86rem; }
   .contexto { background:#FFFFFF; border:1px solid var(--line); border-left:4px solid var(--accent);
               padding:0.55rem 0.9rem; border-radius:4px; font-size:0.93rem; margin-bottom:0.8rem; }
+  .nivel-etiqueta { color: var(--muted); font-size: 0.88rem; margin-bottom: 0.25rem; }
+  .nivel { display:inline-block; padding: 0.22rem 0.75rem; border-radius: 999px; font-weight: 650; font-size: 1.05rem; }
   .inicio-titulo { font-size: 2.3rem; font-weight: 750; line-height: 1.15; color: var(--ink); max-width: 26ch;
                    margin: 0.6rem 0 0.6rem 0; }
 </style>
@@ -81,9 +83,9 @@ def page_header(title: str, purpose: str, steps: Optional[List[str]] = None) -> 
         st.markdown(f"<div class='pasos'>{items}</div>", unsafe_allow_html=True)
     status = system_status(get_client())
     if status.get("simulado"):
-        st.warning("Datos simulados: las cifras son de ejemplo y no describen resultados reales.")
+        st.warning("Datos simulados: las cifras son de ejemplo y no describen resultados reales.", icon=":material/science:")
     if "error" in status:
-        st.error(status["error"])
+        st.error(status["error"], icon=":material/cloud_off:")
 
 
 def profile_title(p: Dict[str, Any]) -> str:
@@ -104,6 +106,14 @@ def _is_set(value: Any) -> bool:
     return value is not None and not (isinstance(value, float) and pd.isna(value))
 
 
+def level_badge(label: str, value: Any, colors: Dict[str, str]) -> None:
+    """Nivel con color y texto (sin emojis): etiqueta pequeña y una píldora del color del nivel."""
+    color = colors.get(value, "#5E6A78")
+    text = value if _is_set(value) else "—"
+    st.markdown(f"<div class='nivel-etiqueta'>{label}</div><span class='nivel' style='background:{color}1F;"
+                f"color:{color}'>● {text}</span>", unsafe_allow_html=True)
+
+
 # ===== Resultado de un perfil =====
 def profile_result(row: Dict[str, Any], show_factors: bool = True, key: str = "") -> None:
     """Resultado de un perfil: termómetro de riesgo, cifras clave, factores y siguiente paso."""
@@ -111,7 +121,7 @@ def profile_result(row: Dict[str, Any], show_factors: bool = True, key: str = ""
     st.subheader(profile_title(row))
     st.caption(f"Estrategia {row['estrategia']} · segmento {row['segmento_estrategia']}")
     if row["estado"] != "ok":
-        st.warning(f"No se puede estimar el riesgo de este perfil. {row['motivo']}")
+        st.warning(f"No se puede estimar el riesgo de este perfil. {row['motivo']}", icon=":material/block:")
         if _is_set(row.get("linea_promedio")):
             st.metric("Línea esperada por cuenta", f"${row['linea_promedio']:,.0f}")
         return
@@ -120,17 +130,20 @@ def profile_result(row: Dict[str, Any], show_factors: bool = True, key: str = ""
         st.plotly_chart(charts.risk_thermometer(row["tasa_impago"], row["nivel_riesgo"], thr),
                         use_container_width=True, config={"displayModeBar": False}, key=f"termo{key}")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Nivel de riesgo", RIESGO_ICONO.get(row["nivel_riesgo"], "—"), help=GLOSARIO["Nivel de riesgo"])
-    c2.metric("Confianza", CONFIANZA_ICONO.get(row["confianza"], "—"), help=GLOSARIO["Confianza"])
+    with c1:
+        level_badge("Nivel de riesgo", row["nivel_riesgo"], RIESGO_COLOR)
+    with c2:
+        level_badge("Confianza", row["confianza"], CONFIANZA_COLOR)
     c3.metric("Línea esperada por cuenta", f"${row['linea_promedio']:,.0f}", help=GLOSARIO["Línea promedio"])
     c4.metric("Crédito total", f"${row['monto_total']:,.0f}" if _is_set(row.get("monto_total")) else "—",
               help=GLOSARIO["Monto total"] + " Se calcula si indicas las cuentas planeadas.")
     if row.get("alerta_revision"):
-        st.error("Riesgo Crítico: se recomienda revisar este perfil. La herramienta no aprueba ni rechaza créditos.")
+        st.error("Riesgo Crítico: se recomienda revisar este perfil. La herramienta no aprueba ni rechaza créditos.",
+                 icon=":material/priority_high:")
     sugerida = row.get("estrategia_sugerida")
     if sugerida in charts.ESTRATEGIA:
         st.info(f"Para producto, canal y edad de este perfil, la estrategia con menos atrasos es **{sugerida}**. "
-                "Ve a «Comparar estrategias» para ver el detalle.")
+                "Ve a «Comparar estrategias» para ver el detalle.", icon=":material/lightbulb:")
     if not show_factors:
         return
     try:
@@ -150,10 +163,10 @@ def strategy_result(result: Dict[str, Any], key: str = "") -> None:
     sugerida = result["estrategia_sugerida"]
     if sugerida in charts.ESTRATEGIA:
         st.success(f"**Estrategia sugerida: {sugerida}.** En este perfil tuvo menos cuentas atrasadas y la "
-                   "diferencia es clara. Es una sugerencia para el análisis, no una decisión.")
+                   "diferencia es clara. Es una sugerencia para el análisis, no una decisión.", icon=":material/verified:")
     else:
         st.info("**Sin diferencia concluyente.** Las dos estrategias dan resultados parecidos para este perfil, "
-                "o los dos métodos no coinciden. No se sugiere ninguna.")
+                "o los dos métodos no coinciden. No se sugiere ninguna.", icon=":material/balance:")
     observed = {t["estrategia"]: t["tasa_over30"] for t in result["tasas"] if t["metodo"] == "observado"}
     predicted = {t["estrategia"]: t["tasa_over30"] for t in result["tasas"] if t["metodo"] == "prediccion"}
     st.markdown("**De cada 100 cuentas de este perfil, ¿cuántas se atrasaron más de 30 días en 6 meses?**")

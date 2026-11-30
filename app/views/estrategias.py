@@ -28,8 +28,8 @@ except ApiError as exc:
 with st.container(border=True):
     only = st.toggle("Mostrar solo perfiles que se pueden comparar", value=False)
     options = [p for p in data["perfiles"] if p["disponible"]] if only else data["perfiles"]
-    st.caption(f"✅ {data['disponibles']} perfiles se pueden comparar · 🔒 {data['bloqueados']} no tienen cuentas en "
-               "las dos estrategias. Escribe en la lista para buscar.")
+    st.caption(f":material/check_circle: {data['disponibles']} perfiles se pueden comparar · :material/lock: "
+               f"{data['bloqueados']} no tienen cuentas en las dos estrategias. Escribe en la lista para buscar.")
     base = st.session_state.get("perfil") or {}
     keys = ("producto", "canal", "rango_edad")
     default = next((i for i, p in enumerate(options) if all(p[k] == base.get(k) for k in keys)),
@@ -37,11 +37,11 @@ with st.container(border=True):
 
     def label(p):
         text = f"{p['producto']} · {p['canal']} · {p['rango_edad']}"
-        return f"✅ {text}  ({p['resultado']})" if p["disponible"] else f"🔒 {text}  (no se puede comparar)"
+        return f"✓  {text}  ({p['resultado']})" if p["disponible"] else f"–  {text}  (sin datos de las dos estrategias)"
 
     choice = st.selectbox("Perfil", options, index=default, format_func=label)
     if not choice["disponible"]:
-        st.info(f"🔒 {choice['motivo']} Elige un perfil marcado con ✅.")
+        st.info(f"{choice['motivo']} Elige un perfil marcado con ✓.", icon=":material/lock:")
     go = st.button("Comparar", type="primary", disabled=not choice["disponible"])
 
 if go:
