@@ -247,9 +247,14 @@ def test_regla_de_certeza_por_monitoreo(real_config):
     folder = get_path(real_config, "reports_dir") / "04c_monitoreo_y_planeacion"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "salud_modelo.csv"
-    pd.DataFrame([{"VINTAGE": 202601, "estado": "Estable", "motivo": "todo en rango"},
-                  {"VINTAGE": 202602, "estado": "Reentrenar o activar reserva", "motivo": "calibración fuera de rango"},
-                  {"VINTAGE": 202603, "estado": "Sin evidencia suficiente", "motivo": "pocas cuentas"}]).to_csv(path, index=False)
+    rows = [{"VINTAGE": 202601, "estado": "Estable", "motivo": "todo en rango"},
+            {"VINTAGE": 202602, "estado": "Reentrenar o activar reserva", "motivo": "calibración fuera de rango"},
+            {"VINTAGE": 202603, "estado": "Sin evidencia suficiente", "motivo": "pocas cuentas"}]
+    # El monitoreo del modelo de evaluación (demostración) no activa la regla.
+    pd.DataFrame([{**r, "modelo_monitoreado": "s3-prueba (modelo de evaluación)"} for r in rows]).to_csv(path, index=False)
+    _ENGINES.clear()
+    assert _get_evidence("C1", {"perfil": PERFIL}, real_config)["estado"] == "ok"
+    pd.DataFrame([{**r, "modelo_monitoreado": "s3-prueba (modelo publicado)"} for r in rows]).to_csv(path, index=False)
     _ENGINES.clear()
     try:
         c1 = _get_evidence("C1", {"perfil": PERFIL}, real_config)

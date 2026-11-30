@@ -52,6 +52,7 @@ from src.models.tuning import train_booster  # noqa: E402
 from src.utils import PROJECT_ROOT, get_path, load_config, set_seed  # noqa: E402
 
 TOL = 1e-9
+PLATT_TOL = 1e-6
 
 
 def parse_args() -> argparse.Namespace:
@@ -69,8 +70,8 @@ def load_luis_script(name: str):
     return module
 
 
-def close(a: float, b: float) -> bool:
-    return math.isclose(float(a), float(b), rel_tol=TOL, abs_tol=TOL)
+def close(a: float, b: float, tol: float = TOL) -> bool:
+    return math.isclose(float(a), float(b), rel_tol=tol, abs_tol=tol)
 
 
 # ===== 1. S1 (línea base simple) =====
@@ -113,8 +114,10 @@ def verify_s3_binary(config: dict) -> list:
         raw = booster.predict(dm)
         is_val = (frame["CONJUNTO"] == VALIDATION).to_numpy()
         a, b = s3script.fit_platt(raw[is_val], frame.loc[is_val, "OVER30ACCTS"].to_numpy(), frame.loc[is_val, "ENRACCTS"].to_numpy())
-        checks += [("binario platt_a", close(a, cal["a"]), f"{a} vs {cal['a']}"),
-                   ("binario platt_b", close(b, cal["b"]), f"{b} vs {cal['b']}")]
+        # Platt se reajusta con regresión logística (optimizador con tolerancia de convergencia), así que
+        # se compara con 1e-6 en lugar de 1e-9: la diferencia esperada es ruido del optimizador.
+        checks += [("binario platt_a", close(a, cal["a"], PLATT_TOL), f"{a} vs {cal['a']}"),
+                   ("binario platt_b", close(b, cal["b"], PLATT_TOL), f"{b} vs {cal['b']}")]
     return checks
 
 
