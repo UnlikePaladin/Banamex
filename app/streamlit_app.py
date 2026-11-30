@@ -18,33 +18,35 @@ import streamlit as st  # noqa: E402
 from app.ui import CSS, get_client, init_state, system_status  # noqa: E402
 
 
-def sidebar_status() -> None:
-    """Pie de la barra lateral: qué datos y modelos se usan y si el asistente está disponible."""
+def footer() -> None:
+    """Pie de cada página: qué datos y modelos se usan y si el asistente está disponible."""
     status = system_status(get_client())
     if "error" in status:
-        st.sidebar.error("La API no responde. Levántala con scripts/04_app_api/run_api.py.")
+        st.error("La API no responde. Levántala con scripts/04_app_api/run_api.py.")
         return
     modelos = status.get("modelos_publicados") or {}
     ollama = status.get("ollama", {})
     datos = "simulados" if status.get("simulado") else "reales"
     asistente = "disponible" if ollama.get("modelo_descargado") else "solo con plantillas (falta el modelo)"
-    st.sidebar.caption(f"Datos {datos} · modelo de línea {modelos.get('s1') or '—'} · modelo de riesgo "
-                       f"{modelos.get('s3') or '—'} · asistente {asistente}.")
-    st.sidebar.caption("Apoyo al análisis: no aprueba ni rechaza créditos.")
+    st.markdown(f"<div class='pie'>Datos {datos} · modelo de línea {modelos.get('s1') or '—'} · modelo de riesgo "
+                f"{modelos.get('s3') or '—'} · asistente {asistente}. Apoyo al análisis: no aprueba ni rechaza "
+                "créditos. Todo corre en esta computadora.</div>", unsafe_allow_html=True)
 
 
 st.set_page_config(page_title="Riesgo de tarjetas", page_icon="💳", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
 init_state()
-pages = {
-    "": [st.Page("views/inicio.py", title="Inicio", icon="🏠", default=True)],
-    "Evaluar": [st.Page("views/perfil.py", title="Un perfil", icon="🧮"),
-                st.Page("views/lote.py", title="Un lote (CSV)", icon="📄")],
-    "Analizar": [st.Page("views/estrategias.py", title="Comparar estrategias", icon="⚖️"),
-                 st.Page("views/asistente.py", title="Preguntar al asistente", icon="💬")],
-    "Ayuda": [st.Page("views/ayuda.py", title="Glosario y guía", icon="📘"),
-              st.Page("views/historico.py", title="Histórico (avanzado)", icon="🗂️")],
-}
-navigation = st.navigation(pages, position="sidebar")
-sidebar_status()
+# Enlaces directos (sin menús desplegables): un clic lleva a cada página.
+pages = [
+    st.Page("views/inicio.py", title="Inicio", icon="🏠", default=True),
+    st.Page("views/perfil.py", title="Evaluar un perfil", icon="🧮"),
+    st.Page("views/lote.py", title="Evaluar un lote", icon="📄"),
+    st.Page("views/estrategias.py", title="Comparar estrategias", icon="⚖️"),
+    st.Page("views/asistente.py", title="Asistente", icon="💬"),
+    st.Page("views/ayuda.py", title="Ayuda", icon="📘"),
+    st.Page("views/historico.py", title="Histórico", icon="🗂️"),
+]
+# Barra de navegación fija arriba: siempre visible, también en pantallas angostas.
+navigation = st.navigation(pages, position="top")
 navigation.run()
+footer()

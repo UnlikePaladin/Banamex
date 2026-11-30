@@ -20,12 +20,13 @@ CSS = """
 <style>
   :root { --ink:#1D2633; --muted:#5E6A78; --line:#E1E4E8; --paper:#F7F8F6; --accent:#0F5C6E; }
   .stApp { background: var(--paper); }
-  header[data-testid="stHeader"] { background: transparent; height: 0; }
-  .block-container { padding-top: 2.4rem; max-width: 1120px; }
+  header[data-testid="stHeader"] { background: #FFFFFF; border-bottom: 1px solid var(--line); }
+  .block-container { padding-top: 4.2rem; max-width: 1120px; }
   h1, h2, h3, h4 { color: var(--ink); letter-spacing: -0.01em; }
   h1 { font-size: 1.7rem; font-weight: 700; margin-bottom: 0.1rem; }
   .stButton button p { white-space: normal; line-height: 1.25; }
-  [data-testid="stToolbar"] { display: none; }
+  .pie { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--line); margin-top: 2.5rem;
+         padding-top: 0.8rem; }
   [data-testid="stSidebar"] { background: #FFFFFF; border-right: 1px solid var(--line); }
   [data-testid="stMetricValue"] { font-size: 1.55rem; font-weight: 650; color: var(--ink); }
   [data-testid="stMetricLabel"] p { font-size: 0.88rem; color: var(--muted); }
