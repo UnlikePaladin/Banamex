@@ -156,3 +156,9 @@ def test_perfiles_del_comparador(client):
     assert r.status_code == 200
     data = schemas.PerfilesEstrategiaRespuesta.model_validate(r.json())
     assert len(data.perfiles) == 12 * 12 * 3 and data.disponibles + data.bloqueados == len(data.perfiles)
+
+
+def test_dominio(client):
+    r = client.get("/dominio")
+    assert r.status_code == 200
+    schemas.DominioRespuesta.model_validate(r.json())

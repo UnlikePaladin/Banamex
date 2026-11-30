@@ -194,3 +194,11 @@ def test_lote_mixto_con_y_sin_cuentas_planeadas(real_config):
     assert r.status_code == 200
     a, b = r.json()["resultados"]
     assert a["monto_total"] == 10 * a["linea_promedio"] and b["monto_total"] is None
+
+
+def test_dominio_solo_combinaciones_de_entrenamiento(real_config):
+    combos = RealPredictor(real_config).domain()
+    keys = {(c["familia"], c["segmento_estrategia"], c["producto"], c["canal"]) for c in combos}
+    assert ("Recalibration", "Costco", "Costco", "Costco") in keys
+    assert ("Recalibration", "Costco", "Joy", "TMK") not in keys  # no aparece al entrenar
+    assert all(c["linea"] or c["riesgo"] for c in combos)

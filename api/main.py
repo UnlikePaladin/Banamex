@@ -195,6 +195,10 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
     def explicar(perfil: schemas.PerfilEntrada):
         return predictor.explain(check_profile(perfil))
 
+    @app.get("/dominio", response_model=schemas.DominioRespuesta)
+    def dominio():
+        return {"combinaciones": predictor.domain(), "simulado": predictor.simulado}
+
     @app.get("/comparar/perfiles", response_model=schemas.PerfilesEstrategiaRespuesta)
     def comparar_perfiles():
         rows = predictor.strategy_profiles()

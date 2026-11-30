@@ -181,6 +181,22 @@ class PerfilEstrategia(BaseModel):
     motivo: Optional[str] = None
 
 
+class CombinacionDominio(BaseModel):
+    """Combinación familia–segmento–producto–canal y si los modelos la vieron al entrenar."""
+
+    familia: str
+    segmento_estrategia: str
+    producto: str
+    canal: str
+    linea: bool = Field(description="Está en el dominio de S1 (se puede estimar la línea).")
+    riesgo: bool = Field(description="Está en el dominio de S3 (se puede estimar el riesgo).")
+
+
+class DominioRespuesta(BaseModel):
+    combinaciones: List[CombinacionDominio]
+    simulado: bool
+
+
 class PerfilesEstrategiaRespuesta(BaseModel):
     perfiles: List[PerfilEstrategia]
     disponibles: int

@@ -167,6 +167,11 @@ class MockPredictor:
     def risk_thresholds(self) -> Dict[str, float]:
         return dict(UMBRALES_SIMULADOS)
 
+    def domain(self) -> List[Dict[str, Any]]:
+        """En modo simulado todas las combinaciones del catálogo son válidas."""
+        return [{"familia": f, "segmento_estrategia": s, "producto": p, "canal": c, "linea": True, "riesgo": True}
+                for f, segs in profiles.SEGMENTOS.items() for s in segs for p in profiles.PRODUCTOS for c in profiles.CANALES]
+
     def strategy_profiles(self) -> List[Dict[str, Any]]:
         """Todos los perfiles del comparador; en modo simulado todos están disponibles."""
         return [{"producto": p, "canal": c, "rango_edad": e, "disponible": True, "resultado": "Simulado", "motivo": None}
@@ -248,6 +253,18 @@ class RealPredictor:
     def risk_thresholds(self) -> Dict[str, float]:
         """Umbrales del metadata.json de S3 publicado (Fase 2)."""
         return dict(self._engine().context["thresholds"])
+
+    def domain(self) -> List[Dict[str, Any]]:
+        """Combinaciones (familia, segmento, producto, canal) vistas al entrenar S1 o S3.
+
+        Es la definición de dominio de src/consistency/rules.py (Fase 3): fuera de ella el modelo no
+        estima. Edad y score pueden variar libremente.
+        """
+        ctx = self._engine().context
+        keys = sorted(set(ctx["domain_s1"]) | set(ctx["domain_s3"]))
+        return [{"familia": f, "segmento_estrategia": s, "producto": p, "canal": c,
+                 "linea": (f, s, p, c) in ctx["domain_s1"], "riesgo": (f, s, p, c) in ctx["domain_s3"]}
+                for f, s, p, c in keys]
 
     def strategy_profiles(self) -> List[Dict[str, Any]]:
         """Todos los perfiles producto × canal × edad, con su resultado en S4 o el motivo del bloqueo.
