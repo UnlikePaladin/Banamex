@@ -68,3 +68,16 @@ def test_reporte_del_lote_de_la_sesion():
     report = at.session_state["reporte"]
     # Con los modelos reales hay reporte; en modo simulado, un error claro.
     assert (report and report["html"].startswith(b"<!DOCTYPE html>")) or at.error[0].value.startswith("No se pudo generar el reporte")
+
+
+def test_evaluar_perfil_desde_csv():
+    import pandas as pd
+    at = _app("views/perfil.py")
+    assert any(t.label.endswith("Subir un CSV") for t in at.tabs)
+    # AppTest no simula la carga de archivos: se prueba la llamada que hace la pestaña.
+    from app.client import ApiClient
+    body = ApiClient().predecir_csv(pd.DataFrame([{"estrategia": "r.Reca champ", "segmento_estrategia": "Costco",
+                                                   "producto": "Costco", "canal": "Costco",
+                                                   "rango_edad": "02| Young 25-30", "rango_score": "141-150"}]
+                                                 ).to_csv(index=False).encode("utf-8"))
+    assert body[0] and body[1]["resultados"][0]["estado"] == "ok"
