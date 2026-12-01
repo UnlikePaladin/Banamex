@@ -162,3 +162,13 @@ def test_dominio(client):
     r = client.get("/dominio")
     assert r.status_code == 200
     schemas.DominioRespuesta.model_validate(r.json())
+
+
+def test_lote_de_ejemplo_sintetico(client):
+    r = client.get("/ejemplo/lote.csv")
+    assert r.status_code == 200 and "text/csv" in r.headers["content-type"]
+    v = client.post("/validar?tipo=perfiles", content=r.content).json()
+    assert v["valido"] and v["filas"] >= 5
+    df = pd.read_csv(io.BytesIO(r.content))
+    assert set(df["estrategia"]) == {"14.Recalibration 1.0", "15.Recalibration 2.0", "r.Reca champ", "DARIA 1.6", "DARIA 2.0"}
+    assert not {"tasa_impago", "linea_promedio", "nivel_riesgo"} & set(df.columns)  # solo entradas, sin resultados
