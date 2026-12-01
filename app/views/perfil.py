@@ -1,15 +1,15 @@
-"""Evaluar un perfil: formulario guiado y resultado inmediato."""
+"""Evaluar un perfil: con el formulario guiado o subiendo un CSV, y resultado inmediato."""
 
 import streamlit as st
 
 from app.client import ApiError
-from app.ui import get_client, page_header, profile_result
+from app.ui import get_client, page_header, profile_result, show_findings
 from src.data import profiles
 
 page_header("Evaluar un perfil",
-            "Elige las características de un perfil de adquisición para ver su riesgo de atraso, la línea esperada "
-            "y qué factores pesan más en la estimación.",
-            ["Elige la estrategia y el perfil", "Pulsa «Calcular»", "Lee el resultado o pregúntale al asistente"])
+            "Elige las características de un perfil de adquisición, o sube un CSV con uno o varios, para ver su "
+            "riesgo de atraso, la línea esperada y qué factores pesan más en la estimación.",
+            ["Usa el formulario o sube un CSV", "Pulsa «Calcular»", "Lee el resultado o pregúntale al asistente"])
 
 client = get_client()
 prev = st.session_state.get("perfil") or {}
@@ -31,7 +31,9 @@ except ApiError as exc:
     st.error(str(exc))
     st.stop()
 
-with st.container(border=True):
+tab_form, tab_csv = st.tabs([":material/tune: Formulario", ":material/upload_file: Subir un CSV"])
+
+with tab_form, st.container(border=True):
     c1, c2, c3 = st.columns(3)
     estrategias = [s for s in profiles.ESTRATEGIAS]
     estrategia = c1.selectbox("Estrategia de adquisición", estrategias,
@@ -70,6 +72,47 @@ with st.container(border=True):
                            help="Mes y año de apertura de las cuentas. Se usa para la estacionalidad; «Sin indicar» promedia los 12 meses.")
     calcular = st.button("Calcular", type="primary")
 
+with tab_csv, st.container(border=True):
+    st.markdown("Sube un CSV con **una fila por perfil** (las mismas columnas que la plantilla). Si trae varios, "
+                "eliges cuál ver; el lote completo también queda en «Evaluar un lote» y para el asistente.")
+    u1, u2 = st.columns([3, 1], gap="large")
+    archivo = u1.file_uploader("Archivo de perfiles (CSV, UTF-8)", type=["csv"], key="perfil_csv")
+    try:
+        u2.download_button("Descargar plantilla", client.plantilla(), file_name="plantilla_perfiles.csv",
+                           mime="text/csv", use_container_width=True)
+    except ApiError as exc:
+        u2.error(str(exc))
+    calcular_csv = u2.button("Calcular", type="primary", key="calcular_csv", disabled=archivo is None,
+                             use_container_width=True)
+    if calcular_csv and archivo is not None:
+        with st.spinner("Validando y calculando…"):
+            try:
+                ok, body = client.predecir_csv(archivo.getvalue())
+            except ApiError as exc:
+                ok, body = None, None
+                st.error(str(exc))
+        if ok is False:
+            st.error(body["resumen"], icon=":material/error:")
+            st.markdown("Corrige estos problemas en el archivo y vuelve a subirlo. Un archivo con errores nunca se calcula.")
+            show_findings(body["hallazgos"])
+        elif ok:
+            # El archivo queda como lote de la sesión (página de lote y asistente) y se elige un perfil.
+            st.session_state.update(resultados=body["resultados"], lote_id=body["lote_id"],
+                                    perfil_csv_filas=body["resultados"], perfil_csv_elegido=None)
+    filas = st.session_state.get("perfil_csv_filas")
+    if filas:
+        etiquetas = {r["id_perfil"]: f"{r['id_perfil']}: {r['producto']} · {r['canal']} · {r['rango_edad']} · score "
+                                     f"{r['rango_score']}" for r in filas}
+        elegido = st.selectbox(f"Perfil del archivo ({len(filas)} en total)", list(etiquetas), format_func=etiquetas.get)
+        fila = next(r for r in filas if r["id_perfil"] == elegido)
+        # Solo cambia el resultado al subir un archivo o elegir otra fila; así no pisa un cálculo del formulario.
+        if calcular_csv or st.session_state.get("perfil_csv_elegido") != elegido:
+            st.session_state.update(perfil_resultado=fila, perfil_csv_elegido=elegido,
+                                    perfil={k: fila[k] for k in profiles.PERFIL_CLAVES})
+        if len(filas) > 1:
+            st.page_link("views/lote.py", label="Ver el lote completo con resumen, exportaciones y planeador",
+                         icon=":material/upload_file:")
+
 perfil = {"estrategia": estrategia, "segmento_estrategia": segmento, "producto": producto, "canal": canal,
           "rango_edad": edad, "rango_score": score}
 if calcular:
@@ -96,4 +139,4 @@ if result:
             st.session_state["pregunta_pendiente"] = question
             st.switch_page("views/asistente.py")
 else:
-    st.info("Elige las características y pulsa «Calcular».", icon=":material/tune:")
+    st.info("Elige las características y pulsa «Calcular», o sube un CSV.", icon=":material/tune:")

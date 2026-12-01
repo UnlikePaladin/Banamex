@@ -57,3 +57,16 @@ def test_comparar_estrategias():
     at = _app("views/estrategias.py")
     _button(at, "Comparar").click().run()
     assert not at.exception and at.session_state["comparacion"]["estado"] == "ok"
+
+
+def test_evaluar_perfil_desde_csv():
+    import pandas as pd
+    at = _app("views/perfil.py")
+    assert any(t.label.endswith("Subir un CSV") for t in at.tabs)
+    # AppTest no simula la carga de archivos: se prueba la llamada que hace la pestaña.
+    from app.client import ApiClient
+    body = ApiClient().predecir_csv(pd.DataFrame([{"estrategia": "r.Reca champ", "segmento_estrategia": "Costco",
+                                                   "producto": "Costco", "canal": "Costco",
+                                                   "rango_edad": "02| Young 25-30", "rango_score": "141-150"}]
+                                                 ).to_csv(index=False).encode("utf-8"))
+    assert body[0] and body[1]["resultados"][0]["estado"] == "ok"
