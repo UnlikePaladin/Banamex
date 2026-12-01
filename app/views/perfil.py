@@ -80,6 +80,10 @@ with tab_csv, st.container(border=True):
     try:
         u2.download_button("Descargar plantilla", client.plantilla(), file_name="plantilla_perfiles.csv",
                            mime="text/csv", use_container_width=True)
+        ejemplo = client.lote_ejemplo()
+        if ejemplo:
+            u2.download_button("Descargar un ejemplo", ejemplo, file_name="lote_ejemplo_sintetico.csv", mime="text/csv",
+                               use_container_width=True, help="40 perfiles inventados para probar la carga de un CSV.")
     except ApiError as exc:
         u2.error(str(exc))
     calcular_csv = u2.button("Calcular", type="primary", key="calcular_csv", disabled=archivo is None,

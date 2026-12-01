@@ -63,6 +63,11 @@ class ApiClient:
             raise ApiError("No se pudo descargar la plantilla.")
         return body if isinstance(body, bytes) else str(body).encode("utf-8")
 
+    def lote_ejemplo(self) -> Optional[bytes]:
+        """CSV del lote de ejemplo sintético, o None si no existe."""
+        status, body = self._request("GET", "/ejemplo/lote.csv")
+        return (body if isinstance(body, bytes) else str(body).encode("utf-8")) if status == 200 else None
+
     def predecir_csv(self, data: bytes) -> Tuple[bool, Dict[str, Any]]:
         """Devuelve (True, predicción) o (False, validación con los hallazgos)."""
         status, body = self._request("POST", "/predecir/csv", content=data, headers={"Content-Type": "text/csv"})

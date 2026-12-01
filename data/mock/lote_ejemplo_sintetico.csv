@@ -1,0 +1,41 @@
+id_perfil,estrategia,segmento_estrategia,producto,canal,rango_edad,rango_score,vintage,cuentas_planeadas
+P001,DARIA 2.0,Affinity,Joy,Others,02| Young 25-30,d.165-169,202609,600
+P002,r.Reca champ,Priority & Affluent,Conquista,Aeropuerto,01| Young < 25,181-190,202511,100
+P003,DARIA 1.6,Young 25-30,Joy,Branch,03| Mature >30,c.160-164,202603,500
+P004,DARIA 2.0,Priority Qualified,Oro,Branch,02| Young 25-30,d.165-169,202609,500
+P005,r.Reca champ,Brands-NonPayroll-OnUs,Joy,Aeropuerto,01| Young < 25,130-140,202606,200
+P006,DARIA 1.6,LE Thin,Joy,F2F,01| Young < 25,i.205+,202603,450
+P007,15.Recalibration 2.0,Priority & Affluent,Oro,Beyond/Prestige,02| Young 25-30,130-140,202408,450
+P008,15.Recalibration 2.0,Brands-Payroll-OffUs&LE,Clasica,Others,03| Mature >30,161-170,202411,200
+P009,15.Recalibration 2.0,Priority & Affluent,Oro,TMK,03| Mature >30,<130,202411,100
+P010,DARIA 1.6,Young 25-30,Explora,Others,02| Young 25-30,g.190-199,202607,150
+P011,DARIA 2.0,AAC On Us,Explora,F2F,02| Young 25-30,h.200-204,202609,550
+P012,r.Reca champ,Brands-NonPayroll-OnUs,Descubre,One Click,03| Mature >30,130-140,202602,150
+P013,DARIA 2.0,LE Thin,Joy,Internet,03| Mature >30,b.155-159,202609,400
+P014,DARIA 1.6,AAC Off Us Payroll,Descubre,TMK,03| Mature >30,e.170-174,202605,100
+P015,DARIA 2.0,LE Thin,Descubre,One Click,03| Mature >30,d.165-169,202608,300
+P016,DARIA 1.6,LE Thin,Clasica,Branch,02| Young 25-30,h.200-204,202511,150
+P017,DARIA 1.6,AAC Off Us Payroll,Explora,Aeropuerto,01| Young < 25,e.170-174,202605,600
+P018,14.Recalibration 1.0,Brands-NonPayroll-OffUs&LE,Explora,Turismo,01| Young < 25,141-150,202405,100
+P019,r.Reca champ,Priority & Affluent,Platinum,Internet,03| Mature >30,161-170,202512,100
+P020,r.Reca champ,Brands-NonPayroll-OffUs&LE,Clasica,One Click,02| Young 25-30,151-160,202606,100
+P021,14.Recalibration 1.0,Brands-NonPayroll-OffUs&LE,Descubre,Others,02| Young 25-30,<130,202403,1500
+P022,14.Recalibration 1.0,Priority & Affluent,Oro,Beyond/Prestige,02| Young 25-30,181-190,202402,150
+P023,15.Recalibration 2.0,Priority & Affluent,Oro,One Click,02| Young 25-30,141-150,202409,200
+P024,15.Recalibration 2.0,Brands-NonPayroll-OffUs&LE,Clasica,One Click,03| Mature >30,161-170,202407,700
+P025,15.Recalibration 2.0,Brands-NonPayroll-OnUs,Explora,One Click,03| Mature >30,161-170,202407,100
+P026,15.Recalibration 2.0,Brands-NonPayroll-OnUs,Descubre,TMK,03| Mature >30,190+,202504,400
+P027,DARIA 1.6,AAC On Us,Oro,Beyond/Prestige,01| Young < 25,a.<=154,202601,200
+P028,15.Recalibration 2.0,Brands-NonPayroll-OffUs&LE,Clasica,Turismo,02| Young 25-30,141-150,202505,150
+P029,r.Reca champ,Brands-Payroll-OffUs&LE,Explora,TMK,03| Mature >30,181-190,202604,150
+P030,r.Reca champ,Brands-NonPayroll-OnUs,Explora,Branch,02| Young 25-30,190+,202609,250
+P031,r.Reca champ,Brands-NonPayroll-OnUs,Clasica,Branch,02| Young 25-30,130-140,202609,200
+P032,DARIA 1.6,Young < 25,Teleton,Branch,03| Mature >30,h.200-204,202607,350
+P033,r.Reca champ,Brands-NonPayroll-OnUs,Conquista,F2F,02| Young 25-30,190+,202508,400
+P034,14.Recalibration 1.0,Costco,Joy,Affinity,02| Young 25-30,190+,202401,200
+P035,15.Recalibration 2.0,Costco,Clasica,One Click,03| Mature >30,171-180,202507,350
+P036,DARIA 1.6,AAC On Us,Clasica,TMK,03| Mature >30,i.205+,202512,1100
+P037,DARIA 1.6,LE Thin,Teleton,Others,03| Mature >30,b.155-159,202511,950
+P038,DARIA 2.0,AAC Off Us Payroll,Joy,Branch,03| Mature >30,c.160-164,202609,150
+P039,15.Recalibration 2.0,Brands-Payroll-OffUs&LE,Joy,TMK,01| Young < 25,161-170,202408,250
+P040,14.Recalibration 1.0,Brands-NonPayroll-OnUs,Conquista,Internet,03| Mature >30,190+,202401,300

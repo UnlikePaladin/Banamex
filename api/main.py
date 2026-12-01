@@ -177,6 +177,16 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         return Response(csv.encode("utf-8"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": "attachment; filename=plantilla_perfiles.csv"})
 
+    @app.get("/ejemplo/lote.csv")
+    def ejemplo_lote():
+        """Lote de ejemplo sintético (data/mock/lote_ejemplo_sintetico.csv; lo genera
+        scripts/04_app_api/02_generar_lote_ejemplo.py). Solo perfiles inventados, sin resultados."""
+        path = Path(get_path(config, "mock_dir")) / "lote_ejemplo_sintetico.csv"
+        if not path.exists():
+            raise HTTPException(404, detail="Falta el lote de ejemplo: corre scripts/04_app_api/02_generar_lote_ejemplo.py.")
+        return Response(path.read_bytes(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": "attachment; filename=lote_ejemplo_sintetico.csv"})
+
     @app.post("/validar", response_model=schemas.ValidacionRespuesta)
     async def validar(request: Request, tipo: str = Query("perfiles", pattern="^(perfiles|historico)$")):
         _, result = validate_bytes(await read_limited_body(request), tipo)
