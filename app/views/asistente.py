@@ -113,7 +113,12 @@ def show_answer(r: dict, key: str) -> None:
     for example in r.get("consultas_disponibles", []):
         st.write("• " + example)
     if r.get("grafica"):
-        chart_from_spec(r["grafica"], key=key)
+        # Abierta solo si se pidió; si no, a un clic, para que no estorbe en respuestas que no la necesitan.
+        if r.get("grafica_pedida", True):
+            chart_from_spec(r["grafica"], key=key)
+        else:
+            with st.expander("Ver gráfica", icon=":material/bar_chart:"):
+                chart_from_spec(r["grafica"], key=key)
     if r.get("simulado"):
         st.caption("Respuesta con datos simulados.")
     if r.get("funcion"):

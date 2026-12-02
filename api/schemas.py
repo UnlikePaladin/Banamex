@@ -269,6 +269,8 @@ class ChatRespuesta(BaseModel):
         default=[], description="Herramientas que llamó el agente en este turno: funcion, parametros y estado.")
     perfiles: Dict[str, Dict[str, Any]] = Field(
         default={}, description="Perfiles con nombre de la conversación (solo campos del catálogo, sin cifras).")
+    grafica_pedida: bool = Field(default=False, description="True si la pregunta pidió una gráfica; si no, la app la "
+                                                            "muestra cerrada («Ver gráfica»).")
     perfil_activo: Optional[str] = None
     compactacion: Optional[Dict[str, Any]] = Field(
         default=None, description="Si este turno resumió la parte más antigua de la conversación: {'resumen': texto}.")
