@@ -247,7 +247,7 @@ class Barrera(BaseModel):
 
 class ChatRespuesta(BaseModel):
     respuesta: str
-    estado: Literal["respondida", "abstenida", "no_soportada"]
+    estado: Literal["respondida", "abstenida", "no_soportada", "conversacion"]
     consulta_id: Optional[str] = None
     funcion: Optional[str] = None
     parametros: Dict[str, Any] = {}
@@ -260,6 +260,8 @@ class ChatRespuesta(BaseModel):
     conversacion_id: Optional[str] = Field(default=None, description="Conversación del historial donde quedó el turno.")
     grafica: Optional[Dict[str, Any]] = Field(
         default=None, description="Especificación de la gráfica (src/assistant/charts.py); cifras solo del paquete.")
+    herramientas: List[Dict[str, Any]] = Field(
+        default=[], description="Herramientas que llamó el agente en este turno: funcion, parametros y estado.")
 
 
 # ===== Historial de conversaciones =====

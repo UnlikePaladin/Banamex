@@ -25,6 +25,9 @@ from typing import Any, Callable, Dict, List, Optional
 Messages = List[Dict[str, str]]
 # Un llm recibe los mensajes y, opcionalmente, un esquema JSON; devuelve el texto de la respuesta.
 LLM = Callable[[Messages, Optional[Dict[str, Any]]], str]
+# Un llm con herramientas recibe mensajes y especificaciones de herramientas; devuelve
+# {"content": texto, "tool_calls": [{"name": ..., "arguments": {...}}]} (lo usa src/assistant/agent.py).
+ToolLLM = Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], Dict[str, Any]]
 
 
 class LLMUnavailable(RuntimeError):
@@ -119,6 +122,42 @@ def make_ollama_llm(config: Dict[str, Any], seed: int = 42) -> LLM:
 
     call.settings = settings  # type: ignore[attr-defined]
     call.state = state  # type: ignore[attr-defined]
+    return call
+
+
+def make_ollama_tool_llm(config: Dict[str, Any], seed: int = 42) -> ToolLLM:
+    """Crea un llm con llamadas a herramientas (tool calling de Ollama) para el agente.
+
+    Temperatura 0 y semilla fija, como el llm de texto. La ventana de contexto se fija con
+    asistente.num_ctx (Ollama usa una pequeña por defecto y cortaría el historial).
+    Lanza LLMUnavailable si Ollama no responde o el modelo no acepta herramientas.
+    """
+    settings = get_settings(config)
+    client = _client(settings)
+    options = {"temperature": 0, "seed": seed, "num_ctx": int(config.get("asistente", {}).get("num_ctx", 8192))}
+
+    def call(messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]) -> Dict[str, Any]:
+        try:
+            kwargs: Dict[str, Any] = {"model": settings.model, "messages": messages, "options": options}
+            if tools:
+                kwargs["tools"] = tools
+            if settings.think is not None:
+                kwargs["think"] = settings.think
+            try:
+                message = client.chat(**kwargs).message
+            except Exception as exc:  # modelos que no aceptan `think`
+                if getattr(exc, "status_code", None) != 400 or "think" not in str(exc).lower():
+                    raise
+                kwargs.pop("think")
+                message = client.chat(**kwargs).message
+        except Exception as exc:
+            raise LLMUnavailable(f"Ollama no respondió con el modelo {settings.model} ({exc}).") from exc
+        calls = [{"name": tc.function.name, "arguments": dict(tc.function.arguments or {})}
+                 for tc in (message.tool_calls or [])]
+        return {"content": re.sub(r"<think>.*?</think>", "", message.content or "", flags=re.S).strip(),
+                "tool_calls": calls}
+
+    call.settings = settings  # type: ignore[attr-defined]
     return call
 
 

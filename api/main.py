@@ -27,8 +27,9 @@ from fastapi.responses import JSONResponse, Response
 
 from api import schemas
 from api.backend import ModelsNotPublished, make_predictor, observed_vs_predicted, published_models
+from src.assistant import agent
 from src.assistant.chat import answer
-from src.assistant.llm import get_settings, make_ollama_llm, model_is_available, LLMUnavailable
+from src.assistant.llm import get_settings, make_ollama_llm, make_ollama_tool_llm, model_is_available, LLMUnavailable
 from src.data import profiles, upload
 from src.evidence import get_evidence
 from src.evidence.batches import get_batch, register_batch
@@ -66,8 +67,13 @@ def _summary(results: pd.DataFrame) -> Dict[str, Any]:
             "monto_total_esperado": float(totals.sum()) if len(totals) else None}
 
 
-def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None, history=None) -> FastAPI:
-    """Crea la aplicación. Parámetros opcionales para pruebas (config, predictor y llm propios)."""
+def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None, history=None,
+               tool_llm=None) -> FastAPI:
+    """Crea la aplicación. Parámetros opcionales para pruebas (config, predictor, llm y tool_llm propios).
+
+    El chat usa el agente (src/assistant/agent.py) si asistente.modo = "agente"; una prueba que pasa
+    solo `llm` (sin `tool_llm`) usa el flujo fijo de src/assistant/chat.py.
+    """
     config = config or load_config()
     predictor = predictor or make_predictor(config)
     history = history or HistoryStore.from_config(config)
@@ -336,13 +342,25 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
     def chat(entrada: schemas.ChatEntrada):
         if state["llm"] is None:
             state["llm"] = make_ollama_llm(config, seed=config["seed"])
+        settings = config.get("asistente", {})
+        use_agent = settings.get("modo", "agente") == "agente" and (tool_llm is not None or llm is None)
+        if use_agent and state.get("tool_llm") is None:
+            state["tool_llm"] = tool_llm or make_ollama_tool_llm(config, seed=config["seed"])
         start = time.perf_counter()
         if entrada.conversacion_id and not history.exists(entrada.conversacion_id):
             raise HTTPException(404, detail="La conversación no existe (pudo haberse borrado). Empieza una nueva.")
-        # Turno anterior de la conversación, para entender seguimientos («¿puedes darme más detalle?»).
-        previous = history.last_turn(entrada.conversacion_id) if entrada.conversacion_id else None
-        result = answer(entrada.pregunta, perfil=entrada.perfil, lote_id=entrada.lote_id, llm=state["llm"],
-                        evidence_fn=evidence_for_chat, previous=previous)
+        if use_agent:
+            # Agente conversacional: ve los últimos turnos y llama a las herramientas de evidencia.
+            turns = (history.recent_turns(entrada.conversacion_id, int(settings.get("turnos_historial", 6)))
+                     if entrada.conversacion_id else [])
+            result = agent.respond(entrada.pregunta, state["tool_llm"], history=turns, perfil=entrada.perfil,
+                                   lote_id=entrada.lote_id, evidence_fn=evidence_for_chat,
+                                   max_steps=int(settings.get("max_pasos", 3)), text_llm=state["llm"])
+        else:
+            # Flujo fijo: el turno anterior resuelve seguimientos («¿puedes darme más detalle?»).
+            previous = history.last_turn(entrada.conversacion_id) if entrada.conversacion_id else None
+            result = answer(entrada.pregunta, perfil=entrada.perfil, lote_id=entrada.lote_id, llm=state["llm"],
+                            evidence_fn=evidence_for_chat, previous=previous)
         if entrada.guardar:
             # Historial: se guarda el turno completo y el lote_id, nunca las filas del lote (PLAN.md 4.6).
             conversation_id = entrada.conversacion_id or history.create()["id"]
