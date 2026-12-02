@@ -45,7 +45,8 @@ GRUPOS = {
 }
 ESTADO = {"respondida": ":material/verified: Respuesta verificada",
           "abstenida": ":material/block: No hay datos suficientes para responder",
-          "no_soportada": ":material/help: Fuera de lo que puedo responder"}
+          "no_soportada": ":material/help: Fuera de lo que puedo responder",
+          "conversacion": ":material/chat: Conversación (sin cifras nuevas)"}
 
 
 def local_time(iso: str) -> str:
@@ -100,7 +101,9 @@ def show_answer(r: dict, key: str) -> None:
         st.caption("Respuesta con datos simulados.")
     if r.get("funcion"):
         with st.expander("De dónde sale esta respuesta"):
-            st.markdown(f"Herramienta **{r['funcion']}** con parámetros `{r['parametros']}`.")
+            usadas = r.get("herramientas") or [{"funcion": r["funcion"], "parametros": r["parametros"], "estado": "ok"}]
+            for h in usadas:
+                st.markdown(f"Herramienta **{h['funcion']}** con parámetros `{h['parametros']}` ({h['estado']}).")
             st.markdown("Versiones: " + ", ".join(f"{k} = {v}" for k, v in r["versiones"].items()))
             st.markdown("Barrera de cifras: " + ("el texto del modelo pasó la revisión." if r["barrera"]["aprobada"]
                         else "se mostró la respuesta de plantilla con los datos verificados."))

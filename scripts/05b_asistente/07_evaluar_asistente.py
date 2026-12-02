@@ -44,6 +44,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sin-graficas", action="store_true", help="No genera el histograma de latencia.")
     parser.add_argument("--sin-modelo", action="store_true", help="No usa Ollama (reglas y plantilla).")
     parser.add_argument("--estricto", action="store_true", help="Sale con código 1 si algún criterio no se cumple.")
+    parser.add_argument("--flujo", choices=["agente", "fijo"], default="agente",
+                        help="agente: el de LangGraph (src/assistant/agent.py); fijo: clasificador + plantilla (chat.py).")
     return parser.parse_args()
 
 
@@ -109,12 +111,25 @@ def main() -> int:
 
     # ===== 2. Correr y medir =====
     progress = lambda i, n: print(f"\r  Pregunta {i} de {n}", end="", flush=True)
-    detail = run_eval(questions, llm, progress=progress)
+    responder = None
+    if llm is not None and args.flujo == "agente":
+        import time
+        from langgraph.checkpoint.memory import InMemorySaver
+        from src.assistant import agent
+        graph = agent.build_graph(agent.make_chat_model(config, seed=config["seed"]), checkpointer=InMemorySaver())
+
+        def responder(question, perfil, lote):
+            start = time.perf_counter()
+            out = agent.respond(question, graph, perfil=perfil, lote_id=lote,
+                                max_steps=int(config.get("asistente", {}).get("max_pasos", 3)))
+            return {**out, "segundos": round(time.perf_counter() - start, 3)}
+    detail = run_eval(questions, llm, progress=progress, responder=responder)
     print()
     metrics = compute_metrics(detail)
     metrics_meta = {"modelo": "reglas y plantilla" if llm is None else get_settings(config).model,
                     "evidence_mode": config["evidence_mode"],
-                    "salida_restringida": None if llm is None else llm.state["format_supported"]}
+                    "flujo": "reglas y plantilla" if llm is None else args.flujo,
+                    "salida_restringida": None if llm is None or args.flujo == "agente" else llm.state["format_supported"]}
     criteria = check_criteria(metrics)
 
     out_dir = get_path(config, "reports_dir") / "05b_asistente"

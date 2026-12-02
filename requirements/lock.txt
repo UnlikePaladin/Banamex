@@ -159,3 +159,24 @@ wcwidth==0.9.5
 websocket-client==1.9.2
 websockets==16.1.1
 yarl==1.25.1
+# Agente conversacional (LangGraph); comprobado con pip download --python-version 3.10 --platform win_amd64.
+aiosqlite==0.22.1
+distro==1.9.0
+jsonpatch==1.46
+jsonpointer==3.12
+langchain-core==1.7.7
+langchain-ollama==1.1.0
+langchain-protocol==0.0.22
+langgraph-checkpoint-sqlite==3.1.3
+langgraph-checkpoint==4.3.2
+langgraph-prebuilt==1.1.3
+langgraph-sdk==0.4.14
+langgraph==1.2.25
+langsmith==0.14.17
+ormsgpack==1.12.2
+requests-toolbelt==1.0.0
+sniffio==1.3.1
+sqlite-vec==0.1.9
+uuid_utils==0.20.0
+xxhash==4.1.0
+zstandard==0.25.0
