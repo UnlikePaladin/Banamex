@@ -137,8 +137,7 @@ if result:
     pendientes = st.session_state.setdefault("perfiles_comparar", {})
     with st.container(border=True):
         a1, a2, a3 = st.columns([2, 1.3, 1.3], vertical_alignment="bottom")
-        nombre = a1.text_input("Nombre para comparar", value=f"Perfil {chr(65 + len(pendientes))}" if len(pendientes) < 26
-                               else "Perfil", max_chars=40, key="nombre_comparar",
+        nombre = a1.text_input("Nombre para comparar", value=chr(65 + len(pendientes)) if len(pendientes) < 26 else "Perfil", max_chars=40, key="nombre_comparar",
                                help="Así lo llamarás en el asistente: «compara A con B».")
         if a2.button("Agregar a la comparación", icon=":material/library_add:", width="stretch",
                      disabled=len(pendientes) >= 8):

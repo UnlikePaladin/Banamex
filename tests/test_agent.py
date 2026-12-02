@@ -278,3 +278,33 @@ def test_error_de_perfil_con_texto_rechazado_explica_el_motivo():
     g = agent.build_graph(model, checkpointer=InMemorySaver(), domain_fn=lambda: dominio)
     out = agent.respond("guarda C", g, thread_id="p8")
     assert out["estado"] == "conversacion" and "No pude guardar «C»" in out["respuesta"] and "42.1" not in out["respuesta"]
+
+
+def test_buscar_perfil_tolera_el_prefijo_perfil_y_errores_de_dedo():
+    perfiles = {"Perfil C": PERFIL_A, "Costco jóvenes": PERFIL_A}
+    assert profile_set.find("C", perfiles)[0] == "Perfil C"
+    assert profile_set.find("perfil c", perfiles)[0] == "Perfil C"
+    assert profile_set.find("«Perfil C»", perfiles)[0] == "Perfil C"
+    assert profile_set.find("costco jovenes", perfiles)[0] == "Costco jóvenes"
+    assert profile_set.find("Costco jovens", perfiles)[0] == "Costco jóvenes"  # un error de dedo, un candidato
+    assert profile_set.find("D", perfiles) == (None, None)
+    paquete, errors = profile_set.compare(["C", "D"], perfiles, None, get_evidence)
+    assert "Perfiles disponibles: «Perfil C», «Costco jóvenes»." in errors[0]
+
+
+def test_describir_un_perfil_con_numeros_del_catalogo_pasa_la_barrera():
+    perfiles = {"Perfil C": PERFIL_A}
+    g, _ = graph([call("listar_perfiles"), AIMessage("C es r.Reca champ, de 25 a 30 años y score de 141 a 150."),
+                  call("listar_perfiles"), AIMessage("C tiene 37.5% de riesgo.")])
+    out = agent.respond("¿qué características tiene C?", g, thread_id="p9", perfiles=perfiles)
+    assert out["estado"] == "conversacion" and out["barrera"]["aprobada"] and "25 a 30" in out["respuesta"]
+    out = agent.respond("otra vez", g, thread_id="p9")
+    assert "37.5" not in out["respuesta"] and "Perfiles de esta conversación" in out["respuesta"]
+
+
+def test_fijar_con_nombre_parecido_actualiza_y_comparar_el_mismo_perfil_no_se_permite():
+    g, _ = graph([call("fijar_perfil", nombre="C", canal="Costco"), AIMessage("Listo.")])
+    out = agent.respond("búscalo como C", g, thread_id="p10", perfiles={"Perfil C": {**PERFIL_A, "canal": "Aeropuerto"}})
+    assert list(out["perfiles"]) == ["Perfil C"] and out["perfiles"]["Perfil C"]["canal"] == "Costco"
+    _, errors = profile_set.compare(["C", "perfil c"], {"Perfil C": PERFIL_A}, None, get_evidence)
+    assert "un solo perfil" in errors[0]

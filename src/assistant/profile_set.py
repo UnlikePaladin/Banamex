@@ -13,6 +13,8 @@ Qué hace este módulo:
       que el modelo de lenguaje no haga cuentas (CLAUDE.md §4.13).
 """
 
+import difflib
+import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.assistant.intent import resolve_parameters
@@ -38,15 +40,32 @@ def merge_profiles(old: Optional[Dict[str, Any]], new: Optional[Dict[str, Any]])
     return out
 
 
+def _key(name: Any) -> str:
+    """Nombre comparable: sin mayúsculas, acentos, comillas ni la palabra «perfil» al inicio.
+
+    Así «C», «perfil C» y «Perfil C» son el mismo perfil (la interfaz y el usuario los nombran distinto).
+    """
+    text = normalize_text(str(name or "")).strip(" \"'«»")
+    return re.sub(r"^(el |la )?perfil(es)? ", "", text).strip()
+
+
 def find(name: Any, perfiles: Dict[str, Dict[str, Any]], lote_id: Optional[str] = None
          ) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
-    """(nombre exacto, perfil) de un perfil de la conversación o del lote en uso; (None, None) si no existe."""
-    wanted = normalize_text(str(name or ""))
+    """(nombre exacto, perfil) de un perfil de la conversación o del lote en uso; (None, None) si no existe.
+
+    Coincide sin distinguir mayúsculas, acentos ni el prefijo «perfil»; si no, acepta un error de dedo
+    solo cuando hay un único nombre muy parecido (no adivina entre varios).
+    """
+    wanted = _key(name)
     if not wanted:
         return None, None
     for key, perfil in perfiles.items():
-        if normalize_text(key) == wanted:
+        if _key(key) == wanted:
             return key, perfil
+    close = difflib.get_close_matches(wanted, [_key(k) for k in perfiles], n=2, cutoff=0.85)
+    if len(close) == 1 and len(wanted) > 2:
+        key = next(k for k in perfiles if _key(k) == close[0])
+        return key, perfiles[key]
     if lote_id:
         batch = get_batch(lote_id)
         if batch is not None:
@@ -103,6 +122,12 @@ def build(name: str, fields: Dict[str, Any], perfiles: Dict[str, Dict[str, Any]]
     return (None, errors) if errors else (perfil, [])
 
 
+def available(perfiles: Dict[str, Dict[str, Any]]) -> str:
+    """Frase con los nombres que sí existen, para que el modelo corrija la llamada."""
+    return ("Perfiles disponibles: " + ", ".join(f"«{k}»" for k in perfiles) + ".") if perfiles else \
+        "La conversación todavía no tiene perfiles."
+
+
 def describe(perfiles: Dict[str, Dict[str, Any]], activo: Optional[str]) -> str:
     """Texto corto de los perfiles de la conversación, para el mensaje de sistema (sin cifras)."""
     if not perfiles:
@@ -132,11 +157,15 @@ def compare(names: List[str], perfiles: Dict[str, Dict[str, Any]], lote_id: Opti
     for name in unique:
         key, perfil = find(name, perfiles, lote_id)
         if perfil is None:
-            errors.append(f"No hay un perfil llamado «{name}» en esta conversación ni en el lote.")
+            errors.append(f"No hay un perfil llamado «{name}» en esta conversación ni en el lote. {available(perfiles)}")
         else:
             found.append((key, perfil))
     if errors:
         return None, errors
+    found = list({key: (key, perfil) for key, perfil in found}.values())  # «C» y «perfil c» son el mismo
+    if len(found) < 2:
+        return None, [f"«{found[0][0]}» es un solo perfil; para comparar necesito al menos dos distintos. "
+                      f"{available(perfiles)}"]
 
     rows, cifras, versiones, simulado, frases = [], {}, {}, False, []
     for key, perfil in found:
