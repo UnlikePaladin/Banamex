@@ -157,4 +157,5 @@ if result:
             st.session_state["pregunta_pendiente"] = question
             st.switch_page("views/asistente.py")
 else:
-    st.info("Elige las características y pulsa «Calcular», o sube un CSV.", icon=":material/tune:")
+    st.info("Elige las características y pulsa «Calcular», o sube un CSV. Con el resultado podrás agregarlo a la "
+            "comparación de perfiles del asistente.", icon=":material/tune:")

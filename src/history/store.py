@@ -14,10 +14,11 @@ Motor:
 
 import os
 import uuid
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, create_engine, func, select
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, create_engine, event, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from src.utils import PROJECT_ROOT
@@ -65,11 +66,31 @@ def database_url(config: Dict[str, Any]) -> str:
     url = os.environ.get("DATABASE_URL") or config.get("historial", {}).get(
         "database_url", "sqlite:///data/historial/conversaciones.db")
     prefix = "sqlite:///"
-    if url.startswith(prefix) and not url.startswith(prefix + "/") and ":memory:" not in url:
-        path = PROJECT_ROOT / url[len(prefix):]
-        path.parent.mkdir(parents=True, exist_ok=True)
+    if url.startswith(prefix) and ":memory:" not in url:
+        raw = url[len(prefix):]
+        path = Path(raw) if raw.startswith("/") else PROJECT_ROOT / raw
+        private_dir(path.parent)
         url = prefix + str(path)
     return url
+
+
+def private_dir(folder) -> None:
+    """Crea la carpeta del historial y la deja solo para el dueño (0700).
+
+    Por qué: ahí viven las conversaciones y la memoria del agente; con 0700 ningún otro usuario de la
+    computadora puede leer los archivos, aunque los archivos de SQLite se creen con otros permisos.
+    En Windows chmod no aplica permisos de este tipo; ahí protege la cuenta del usuario.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(folder, 0o700)
+    except OSError:
+        pass
+
+
+def harden_sqlite(dbapi_connection) -> None:
+    """PRAGMA secure_delete: SQLite sobrescribe con ceros lo que se borra (no quedan restos en el archivo)."""
+    dbapi_connection.execute("PRAGMA secure_delete = ON")
 
 
 def _title(question: str) -> str:
@@ -93,6 +114,8 @@ class HistoryStore:
     def __init__(self, url: str):
         kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
         self.engine = create_engine(url, **kwargs)
+        if url.startswith("sqlite"):
+            event.listen(self.engine, "connect", lambda conn, _: harden_sqlite(conn))
         Base.metadata.create_all(self.engine)
         self.session = sessionmaker(self.engine, expire_on_commit=False)
 

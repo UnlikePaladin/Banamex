@@ -106,3 +106,28 @@ def test_last_turn_y_seguimiento_por_la_api(tmp_path):
     store.add_turn(conv, "hola", _answer(estado="no_soportada", consulta_id=None))
     assert store.last_turn(conv) == {"pregunta": "Explícame Over30", "consulta_id": "C7",
                                      "parametros": {"termino": "Over30"}}
+
+
+def test_historial_privado_y_borrado_seguro(tmp_path, monkeypatch):
+    import os, stat
+    from src.history.store import database_url
+    monkeypatch.delenv("DATABASE_URL")  # la de las pruebas ganaría sobre la configuración
+    url = database_url({"historial": {"database_url": f"sqlite:///{tmp_path / 'privado' / 'h.db'}"}})
+    store = HistoryStore(url)
+    if os.name != "nt":
+        assert stat.S_IMODE(os.stat(tmp_path / "privado").st_mode) == 0o700
+    with store.engine.connect() as c:
+        assert c.exec_driver_sql("PRAGMA secure_delete").scalar() == 1
+    conv = store.create()["id"]
+    store.add_turn(conv, "PALABRA_SECRETA_123", {"respuesta": "x", "estado": "respondida", "consulta_id": "C7"})
+    store.delete(conv)
+    store.engine.dispose()
+    assert b"PALABRA_SECRETA_123" not in (tmp_path / "privado" / "h.db").read_bytes()
+
+
+def test_carpeta_del_historial_es_solo_del_dueno(tmp_path):
+    import os, stat
+    from src.history.store import private_dir
+    private_dir(tmp_path / "hist")
+    if os.name != "nt":
+        assert stat.S_IMODE(os.stat(tmp_path / "hist").st_mode) == 0o700

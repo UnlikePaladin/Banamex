@@ -103,6 +103,7 @@ CSS = """
   .st-key-mensajes [data-testid="stChatMessageAvatarCustom"] [data-testid="stIconMaterial"] { color: var(--aqua) !important; }
   .chips-perfiles { display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; font-size:0.9rem; }
   .chips-titulo { color: var(--muted); margin-right: 0.2rem; }
+  .chips-vacio { color: var(--muted); font-style: italic; }
   .chip-perfil { background: var(--hielo); color: var(--petroleo); border: 1px solid #BFE3EA; border-radius: 999px;
                  padding: 0.12rem 0.7rem; font-weight: 600; }
   .chip-activo { background: var(--petroleo); color: #FFFFFF; border-color: var(--petroleo); }
