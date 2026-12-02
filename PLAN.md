@@ -483,6 +483,7 @@ Objetivo: comprobar que todo cumple los criterios de aceptación y dejarlo docum
 - [x] **Revisión de seguridad:** ejecución local, solo la interfaz en localhost, límite de 50 MB, UTF-8, columnas no declaradas descartadas, registros sin contenido de lotes y salidas etiquetadas como apoyo al análisis (nunca aprobación o rechazo).
 - [ ] **Despliegue sin Docker:** la guía de instalación funciona en una máquina limpia (entorno virtual, `pip install`, Ollama y un comando para levantar la API y la interfaz).
 - [ ] **Docker Compose (opcional, solo si se confirma que hace falta):** tres contenedores (interfaz, API de inferencia y Ollama), con solo la interfaz expuesta en localhost.
+  - *Plan (Ernesto):* escrito en [docs/plan_escalabilidad.md](docs/plan_escalabilidad.md), por fases E1–E5: historial de conversaciones (SQLAlchemy con SQLite y luego PostgreSQL), lotes persistentes, contenedores (`app`, `api`, `db`, `ollama` y `chroma`), varias copias de la API y proveedor de modelo intercambiable (por ejemplo Bedrock). El modelo de lenguaje y los embeddings ya están abstraídos (`src/assistant/llm.py`, `src/rag/index.py`), así que el cambio no requiere un orquestador. No implementado.
 
 
 ---
