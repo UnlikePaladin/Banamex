@@ -132,6 +132,20 @@ class HistoryStore:
         with self.session() as s:
             return s.get(Conversation, conversation_id) is not None
 
+    def last_turn(self, conversation_id: str) -> Optional[Dict[str, Any]]:
+        """Último turno con consulta del catálogo: {"pregunta", "consulta_id", "parametros"}, o None.
+
+        Lo usa el chat para resolver seguimientos («¿puedes darme más detalle?»).
+        """
+        with self.session() as s:
+            m = s.scalars(select(Message).where(Message.conversacion_id == conversation_id,
+                                                Message.consulta_id.is_not(None))
+                          .order_by(Message.orden.desc()).limit(1)).first()
+            if m is None:
+                return None
+            return {"pregunta": m.pregunta, "consulta_id": m.consulta_id,
+                    "parametros": (m.respuesta or {}).get("parametros") or {}}
+
     def add_turn(self, conversation_id: str, question: str, answer: Dict[str, Any],
                  perfil: Optional[Dict[str, Any]] = None, lote_id: Optional[str] = None) -> None:
         """Guarda un turno. La primera pregunta se vuelve el título de la conversación."""

@@ -30,7 +30,7 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 | `pregunta` | texto | Sí | La pregunta del usuario, en lenguaje natural. |
 | `perfil` | objeto o `null` | No | El perfil en sesión, con las claves de `perfil` en [evidencia.md](evidencia.md#parámetros). Lo usan C1 y C4 cuando la pregunta no trae el perfil. |
 | `lote_id` | texto o `null` | No | El lote cargado en sesión. Lo usa C6. |
-| `conversacion_id` | texto o `null` | No | Conversación del historial donde se guarda el turno. Sin ella, la API crea una nueva y la devuelve. |
+| `conversacion_id` | texto o `null` | No | Conversación del historial donde se guarda el turno. Sin ella, la API crea una nueva y la devuelve. Con ella, el chat entiende seguimientos: «¿puedes darme más detalle?» repite la consulta del turno anterior y redacta con toda su evidencia; «¿y NCL?» / «¿y la 202507?» la repite con el valor nuevo. Los seguimientos pasan por el mismo filtro de inyección, la misma evidencia y la misma barrera numérica. |
 | `guardar` | booleano | No | `true` por defecto; `false` para no guardar el turno en el historial. |
 
 ---

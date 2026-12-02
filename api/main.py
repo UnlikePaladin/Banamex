@@ -323,8 +323,10 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         start = time.perf_counter()
         if entrada.conversacion_id and not history.exists(entrada.conversacion_id):
             raise HTTPException(404, detail="La conversación no existe (pudo haberse borrado). Empieza una nueva.")
+        # Turno anterior de la conversación, para entender seguimientos («¿puedes darme más detalle?»).
+        previous = history.last_turn(entrada.conversacion_id) if entrada.conversacion_id else None
         result = answer(entrada.pregunta, perfil=entrada.perfil, lote_id=entrada.lote_id, llm=state["llm"],
-                        evidence_fn=evidence_for_chat)
+                        evidence_fn=evidence_for_chat, previous=previous)
         if entrada.guardar:
             # Historial: se guarda el turno completo y el lote_id, nunca las filas del lote (PLAN.md 4.6).
             conversation_id = entrada.conversacion_id or history.create()["id"]

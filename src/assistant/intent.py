@@ -108,6 +108,27 @@ REGLAS: Dict[str, List[str]] = {
            r"\bque (sube|baja|explica)"],
 }
 
+# Seguimientos: piden más sobre la respuesta anterior sin nombrar nada nuevo (texto normalizado).
+SEGUIMIENTO = [
+    r"\bmas (detalle|detalles|informacion|a fondo|completo)\b", r"\bdame mas\b", r"\b(dime|cuentame) mas\b",
+    r"\b(amplia|ampliame|ampliar|ampliarlo|profundiza|profundizar|detalla|detallar|desarrolla)\b",
+    r"\bexplica(r)?(lo|melo|mas)?( un poco)? (mejor|mas)\b", r"\bno (lo )?entendi\b", r"\ba que te refieres\b",
+    r"\bpuedes explicar(lo|melo)?\??$", r"^(y )?(eso|esto)( que significa)?\??$",
+]
+
+
+def is_follow_up(question: str) -> bool:
+    """True si la pregunta pide más detalle de la anterior ("¿puedes darme más detalle?")."""
+    text = normalize_text(question)
+    return any(re.search(p, text) for p in SEGUIMIENTO)
+
+
+def names_something(question: str) -> bool:
+    """True si la pregunta nombra un valor del catálogo, una vintage o un término del glosario."""
+    text = normalize_text(question)
+    return bool(find_mentions(question) or find_vintage(question)
+                or any(re.search(r"(?<![\w])" + re.escape(w) + r"(?![\w])", text) for w in TERMINOS))
+
 
 @dataclass
 class Intent:
@@ -116,8 +137,9 @@ class Intent:
     consulta_id: C1–C7, o None si la pregunta no está soportada.
     parametros: parámetros validados para get_evidence().
     errores: problemas con los parámetros; si hay alguno, el chat se abstiene.
-    origen: "inyeccion", "modelo" o "reglas" (quién decidió la consulta).
+    origen: "inyeccion", "modelo", "reglas" o "seguimiento" (quién decidió la consulta).
     motivo: por qué no está soportada (solo si consulta_id es None).
+    detalle: True si es un seguimiento que pide más detalle de la respuesta anterior.
     """
 
     consulta_id: Optional[str]
@@ -125,6 +147,7 @@ class Intent:
     errores: List[str] = field(default_factory=list)
     origen: str = "modelo"
     motivo: Optional[str] = None
+    detalle: bool = False
     respuesta_modelo: Optional[Dict[str, Any]] = None
 
 
@@ -320,7 +343,7 @@ def resolve_parameters(consulta_id: str, question: str, llm_data: Dict[str, Any]
 
 # ===== 5. Punto de entrada =====
 def classify(question: str, llm: Optional[LLM] = None, session_profile: Optional[Dict[str, Any]] = None,
-             session_batch: Optional[str] = None) -> Intent:
+             session_batch: Optional[str] = None, previous: Optional[Dict[str, Any]] = None) -> Intent:
     """Clasifica una pregunta y resuelve sus parámetros.
 
     Parámetros:
@@ -329,12 +352,23 @@ def classify(question: str, llm: Optional[LLM] = None, session_profile: Optional
             se usa solo el clasificador por reglas.
         session_profile: perfil en sesión (lo usan C1 y C4).
         session_batch: identificador del lote en sesión (lo usa C6).
+        previous: turno anterior de la conversación {"pregunta", "consulta_id", "parametros"}, o None.
+            Con él se resuelven los seguimientos:
+            - «¿Puedes darme más detalle?» (sin nombrar nada nuevo) repite la consulta anterior con
+              sus parámetros y detalle=True;
+            - «¿Y para Liverpool?» / «¿y NCL?» (empieza con "y" y no la entiende el clasificador)
+              usa la consulta anterior con los valores que nombra la pregunta.
     """
     if not question or not question.strip():
         return Intent(None, origen="reglas", motivo="La pregunta está vacía.")
     if looks_like_injection(question):
         return Intent(None, origen="inyeccion",
                       motivo="La pregunta contiene instrucciones para el asistente; solo respondo consultas del catálogo.")
+
+    prev_cid = (previous or {}).get("consulta_id")
+    prev_params = dict((previous or {}).get("parametros") or {})
+    if prev_cid in CONSULTAS and is_follow_up(question) and not names_something(question):
+        return Intent(prev_cid, prev_params, [], "seguimiento", detalle=True)
 
     llm_data: Optional[Dict[str, Any]] = None
     origin = "modelo"
@@ -349,6 +383,16 @@ def classify(question: str, llm: Optional[LLM] = None, session_profile: Optional
         llm_data = {"consulta_id": cid or NO_SOPORTADA}
 
     cid = llm_data["consulta_id"]
+    elliptic = re.match(r"^\s*[¿¡]?\s*y\b", question.strip(), flags=re.I) and names_something(question)
+    if cid == NO_SOPORTADA and prev_cid in CONSULTAS and elliptic:
+        # «¿Y para Liverpool?»: misma consulta que antes, con lo que nombra la pregunta y, si falta
+        # algo, los parámetros anteriores (los resuelve y valida resolve_parameters como siempre).
+        # El término anterior no se pasa: en C7 el de la pregunta («¿y NCL?») es el que vale.
+        hint = {**{k: v for k, v in prev_params.items() if not isinstance(v, dict) and k != "termino"},
+                **(prev_params.get("perfil") or {}), "consulta_id": prev_cid}
+        profile = {**(session_profile or {}), **(prev_params.get("perfil") or {})} or None
+        params, errors = resolve_parameters(prev_cid, question, hint, profile, session_batch)
+        return Intent(prev_cid, params, errors, "seguimiento", respuesta_modelo=llm_data)
     if cid == NO_SOPORTADA:
         return Intent(None, origen=origin, motivo="La pregunta no corresponde a ninguna consulta del catálogo.",
                       respuesta_modelo=llm_data)
