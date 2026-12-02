@@ -237,6 +237,18 @@ def _make_tool(name: str, description: str, schema: Dict[str, Any], evidence_fn:
     return StructuredTool.from_function(func=run, name=name, description=description, args_schema=_args_model(name, schema))
 
 
+TODOS = [r"\btodos\b", r"\bambos\b", r"\b(los|las) (dos|tres|cuatro|cinco)\b", r"\bactuales\b",
+         r"\b(los|mis) perfiles\b(?! [a-z]\b)"]
+
+
+def _asks_for_all(state: Dict[str, Any]) -> bool:
+    """True si la última pregunta pide comparar todos los perfiles («los dos perfiles actuales», «compara ambos»)."""
+    import re
+    from src.assistant.text import normalize_text
+    last = next((m.content for m in reversed(state.get("messages", [])) if isinstance(m, HumanMessage)), "")
+    return any(re.search(p, normalize_text(last)) for p in TODOS)
+
+
 def _profile_tools(evidence_fn: Callable[..., Dict[str, Any]],
                    domain_fn: Optional[Callable[[], List[Dict[str, Any]]]] = None) -> List[StructuredTool]:
     """Herramientas para manejar varios perfiles en la conversación (src/assistant/profile_set.py)."""
@@ -274,12 +286,18 @@ def _profile_tools(evidence_fn: Callable[..., Dict[str, Any]],
         perfiles, _, lote_id = _session(state, config)
         names = [n for n in (nombres or []) if _clean({"n": n})] or list(perfiles.keys())
         paquete, errors = profile_set.compare(names, perfiles, lote_id, evidence_fn)
+        if errors and _asks_for_all(state) and 2 <= len(perfiles) <= profile_set.MAX_COMPARAR \
+                and not any(profile_set.find(n, perfiles, lote_id)[1] for n in names):
+            # «Compara los dos perfiles actuales»: el modelo inventó nombres, pero el usuario pidió todos.
+            names = list(perfiles.keys())
+            paquete, errors = profile_set.compare(names, perfiles, lote_id, evidence_fn)
         record = {"herramienta": "comparar_perfiles", "consulta_id": "C1", "funcion": "assistant.compare_profiles",
                   "parametros": {"nombres": names}, "paquete": paquete}
         if errors:
             record["paquete_error"] = " ".join(errors)
-            return _tool_message(json.dumps({"estado": "error", "motivo": record["paquete_error"]}, ensure_ascii=False),
-                                 record, tool_call_id, "comparar_perfiles")
+            return _tool_message(json.dumps({"estado": "error", "motivo": record["paquete_error"], "nota": (
+                "Vuelve a llamar comparar_perfiles con nombres exactos de los perfiles disponibles, o sin nombres "
+                "para comparar todos.")}, ensure_ascii=False), record, tool_call_id, "comparar_perfiles")
         return _tool_message(_for_model(paquete), record, tool_call_id, "comparar_perfiles")
 
     campos = {k: v for k, v in _PERFIL_PROPS.items()}
@@ -409,6 +427,15 @@ def _reference_hint(messages: List[AnyMessage]) -> str:
             f"{json.dumps(last['parametros'], ensure_ascii=False)}. Úsalo para entender «los dos», «eso» o «y en …».")
 
 
+def _clean_summary(text: str) -> str:
+    """Quita introducciones del modelo («Aquí hay un resumen…:») y deja el texto en una línea."""
+    import re
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    if lines and re.match(r"^(aqu[ií] (hay|est[aá])|este es|resumen)\b.*:$", lines[0], flags=re.I):
+        lines = lines[1:]
+    return " ".join(lines)
+
+
 def _cut_index(messages: List[AnyMessage], keep_tokens: int) -> int:
     """Índice del primer mensaje que se conserva: el inicio de turno (HumanMessage) más viejo que
     cabe en keep_tokens contando desde el final. Cortar en un inicio de turno evita separar una
@@ -444,10 +471,12 @@ def build_graph(model: BaseChatModel, checkpointer=None, max_tokens: int = 3000,
             return {}
         transcript = "\n".join(f"{'Usuario' if isinstance(m, HumanMessage) else 'Asistente'}: {m.content}"
                                for m in old if isinstance(m, (HumanMessage, AIMessage)) and m.content)
-        prompt = ("Resume en 3 a 5 frases de qué se habló en esta conversación: temas, perfiles, productos, canales, "
-                  "vintages o términos consultados. No incluyas cifras.\n\n"
+        prompt = ("Escribe una lista breve de los temas de esta conversación, en 2 a 4 frases: qué perfiles, "
+                  "productos, canales, vintages o términos se consultaron. Usa solo lo que aparece en la conversación: "
+                  "no definas ni expliques nada, no agregues información y no incluyas cifras. Empieza directo con el "
+                  "resumen, sin introducción.\n\n"
                   + (f"Resumen previo: {state.get('resumen')}\n\n" if state.get("resumen") else "") + transcript)
-        resumen = model.invoke([HumanMessage(prompt)]).content
+        resumen = _clean_summary(model.invoke([HumanMessage(prompt)]).content)
         return {"resumen": resumen, "messages": [RemoveMessage(id=m.id) for m in old]}
 
     def agente(state: AgentState, config: RunnableConfig) -> Dict[str, Any]:
@@ -563,6 +592,9 @@ def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optio
             graph.checkpointer.delete_thread(thread_id)
 
 
+LEGACY_NAME = "Perfil en uso"  # nombre automático de versiones anteriores (ya no se crea)
+
+
 def _profile_update(previous: Dict[str, Any], perfil: Optional[Dict[str, Any]],
                     perfiles: Optional[Dict[str, Dict[str, Any]]], perfil_activo: Optional[str]) -> Dict[str, Any]:
     """Cambios de perfiles que manda la interfaz antes de la pregunta.
@@ -571,19 +603,32 @@ def _profile_update(previous: Dict[str, Any], perfil: Optional[Dict[str, Any]],
     - Perfil calculado en «Evaluar un perfil»: solo si la conversación no tiene ninguno, como «A».
     - Perfil activo: el que eligió el usuario en las etiquetas; si no, se queda el que había o el primero.
     """
+    original_active = previous.get("perfil_activo")
     stored = dict(previous.get("perfiles") or {})
     added: Dict[str, Dict[str, Any]] = {}
+    renamed: Dict[str, Any] = {}
+    if LEGACY_NAME in stored:
+        # Conversaciones de antes guardaban «Perfil en uso»: se renombra con la primera letra libre.
+        new = profile_set.next_name({k: v for k, v in stored.items() if k != LEGACY_NAME})
+        if profile_set.same_as(stored[LEGACY_NAME], {k: v for k, v in stored.items() if k != LEGACY_NAME}):
+            renamed = {LEGACY_NAME: None}
+        else:
+            renamed = {LEGACY_NAME: None, new: stored[LEGACY_NAME]}
+        stored = profile_set.merge_profiles(stored, renamed)
+        if previous.get("perfil_activo") == LEGACY_NAME:
+            previous = {**previous, "perfil_activo": new if new in stored else next(iter(stored), None)}
     for name, p in list((perfiles or {}).items())[:profile_set.MAX_PERFILES]:
         if not profile_set.same_as(p, {**stored, **added}):
             added[name] = p
     if perfil and not stored and not added and not profile_set.same_as(perfil, stored):
         added[profile_set.next_name(stored)] = perfil
     merged = {**stored, **added}
-    out: Dict[str, Any] = {"perfiles": added} if added else {}
+    changes = {**renamed, **added}
+    out: Dict[str, Any] = {"perfiles": changes} if changes else {}
     chosen = profile_set.find(perfil_activo, merged)[0] if perfil_activo else None
     active = chosen or (previous.get("perfil_activo") if previous.get("perfil_activo") in merged else None) \
         or (next(iter(added)) if added else None)
-    if active and active != previous.get("perfil_activo"):
+    if active and active != original_active:
         out["perfil_activo"] = active
     return out
 

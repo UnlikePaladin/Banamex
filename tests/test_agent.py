@@ -320,3 +320,28 @@ def test_fijar_con_nombre_parecido_actualiza_y_comparar_el_mismo_perfil_no_se_pe
     assert list(out["perfiles"]) == ["Perfil C"] and out["perfiles"]["Perfil C"]["canal"] == "Costco"
     _, errors = profile_set.compare(["C", "perfil c"], {"Perfil C": PERFIL_A}, None, get_evidence)
     assert "un solo perfil" in errors[0]
+
+
+def test_perfil_en_uso_de_versiones_anteriores_se_renombra():
+    g, _ = graph([AIMessage("ok"), AIMessage("ok")])
+    config = {"configurable": {"thread_id": "p12"}}
+    agent.respond("hola", g, thread_id="p12", perfiles={"Perfil C": PERFIL_A})
+    g.update_state(config, {"perfiles": {"Perfil en uso": {**PERFIL_A, "canal": "Aeropuerto"}}, "perfil_activo": "Perfil en uso"})
+    out = agent.respond("sigo", g, thread_id="p12")
+    assert list(out["perfiles"]) == ["Perfil C", "A"] and out["perfil_activo"] == "A"
+
+
+def test_comparar_todos_cuando_el_modelo_inventa_los_nombres():
+    perfiles = {"Perfil C": PERFIL_A, "D": {**PERFIL_A, "rango_edad": "03| Mature >30"}}
+    g, _ = graph([call("comparar_perfiles", nombres=["Perfil A", "Perfil B"]), AIMessage("Comparé los dos.")])
+    out = agent.respond("Compara los dos perfiles actuales", g, thread_id="p13", perfiles=perfiles)
+    assert out["estado"] == "respondida" and out["grafica"]["categorias"] == ["Perfil C", "D"]
+    # Si la pregunta nombra perfiles concretos que no existen, no se adivina.
+    g, _ = graph([call("comparar_perfiles", nombres=["X", "Y"]), AIMessage("No existen.")])
+    out = agent.respond("Compara X con Y", g, thread_id="p14", perfiles=perfiles)
+    assert out["estado"] == "abstenida"
+
+
+def test_resumen_sin_introduccion():
+    assert agent._clean_summary("Aquí hay un resumen de la conversación en 3-5 frases:\n\nSe habló de GCL.") == "Se habló de GCL."
+    assert agent._clean_summary("Se habló de A y B.") == "Se habló de A y B."
