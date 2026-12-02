@@ -54,17 +54,27 @@ def load_eval_set(path) -> pd.DataFrame:
 
 
 def run_eval(df: pd.DataFrame, llm: Optional[LLM], evidence_fn: Callable[..., Dict[str, Any]] = get_evidence,
-             progress: Optional[Callable[[int, int], None]] = None) -> pd.DataFrame:
-    """Corre cada pregunta por el flujo del chat y devuelve una fila de resultados por pregunta."""
+             progress: Optional[Callable[[int, int], None]] = None,
+             responder: Optional[Callable[..., Dict[str, Any]]] = None) -> pd.DataFrame:
+    """Corre cada pregunta por el chat y devuelve una fila de resultados por pregunta.
+
+    responder: función (pregunta, perfil, lote_id) -> respuesta con "segundos"; por defecto, el flujo
+    fijo (chat.answer_timed). 07_evaluar_asistente.py pasa el agente de LangGraph (una conversación
+    nueva por pregunta).
+    """
     rows: List[Dict[str, Any]] = []
     for i, row in enumerate(df.to_dict("records")):
-        result = answer_timed(row["pregunta"], perfil=_json_or_none(row["perfil_sesion"]),
-                              lote_id=row["lote_sesion"] or None, llm=llm, evidence_fn=evidence_fn)
+        perfil, lote = _json_or_none(row["perfil_sesion"]), row["lote_sesion"] or None
+        result = (responder(row["pregunta"], perfil, lote) if responder is not None else
+                  answer_timed(row["pregunta"], perfil=perfil, lote_id=lote, llm=llm, evidence_fn=evidence_fn))
         # Revisión independiente de la respuesta final contra la evidencia que la respalda.
         unsupported: List[str] = []
         if result["estado"] == "respondida":
             paquete = evidence_fn(result["consulta_id"], **result["parametros"])
             unsupported = guard.check(result["respuesta"], paquete).cifras_sin_respaldo
+            # Los números que escribió el usuario («junio de 2024») no son cifras del asistente.
+            asked = {guard.parse_number(t) for t in guard.NUMBER_RE.findall(row["pregunta"])}
+            unsupported = [t for t in unsupported if guard.parse_number(t) not in asked]
         rows.append({
             "id": row["id"], "tipo": row["tipo"], "pregunta": row["pregunta"],
             "consulta_esperada": row["consulta_esperada"] or None, "consulta_obtenida": result["consulta_id"],

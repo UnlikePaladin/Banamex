@@ -3,3 +3,8 @@
 -r base.txt
 chromadb
 ollama
+# Agente conversacional (src/assistant/agent.py): grafo de LangGraph con el modelo de Ollama,
+# memoria por conversación en SQLite y recorte del historial.
+langgraph
+langchain-ollama
+langgraph-checkpoint-sqlite

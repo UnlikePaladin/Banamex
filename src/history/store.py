@@ -132,14 +132,6 @@ class HistoryStore:
         with self.session() as s:
             return s.get(Conversation, conversation_id) is not None
 
-    def recent_turns(self, conversation_id: str, n: int = 6) -> List[Dict[str, str]]:
-        """Últimos n turnos como texto [{"pregunta", "respuesta"}], del más antiguo al más reciente (para el agente)."""
-        with self.session() as s:
-            rows = s.scalars(select(Message).where(Message.conversacion_id == conversation_id)
-                             .order_by(Message.orden.desc()).limit(max(0, n))).all()
-            return [{"pregunta": m.pregunta, "respuesta": (m.respuesta or {}).get("respuesta", ""),
-                     "herramientas": (m.respuesta or {}).get("herramientas") or []} for m in reversed(rows)]
-
     def last_turn(self, conversation_id: str) -> Optional[Dict[str, Any]]:
         """Último turno con consulta del catálogo: {"pregunta", "consulta_id", "parametros"}, o None.
 

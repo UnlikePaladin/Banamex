@@ -1,10 +1,10 @@
 # Contrato: servicio de chat
 
 > **Estado:** en uso por los dos frentes. Cambiarlo requiere acuerdo de ambos.
-> **Lado que implementa:** Ernesto (`src/assistant/chat.py`, Fase 5B). **Lados que lo usan:** la API (`api/`) y la app (`app/`), Fase 4.
+> **Lado que implementa:** Ernesto (`src/assistant/agent.py`, agente de LangGraph; `src/assistant/chat.py`, flujo fijo de respaldo; Fase 5B). **Lados que lo usan:** la API (`api/`) y la app (`app/`), Fase 4.
 > **Depende de:** [evidencia.md](evidencia.md) (formato del paquete de evidencia).
 
-El chat recibe una pregunta en español, la clasifica en una consulta del catálogo (C1 a C7), pide la evidencia, redacta y pasa la barrera numérica. **Nunca** calcula cifras por su cuenta.
+El chat es un agente conversacional (LangGraph): recibe una pregunta en español dentro de una conversación, recuerda los turnos anteriores y decide si contesta directo (saludos, qué puede hacer) o si llama a una o varias herramientas, una por consulta del catálogo (C1 a C7). Las cifras solo salen de las herramientas, y la barrera numérica revisa el texto final. **Nunca** calcula cifras por su cuenta. Si el modelo de lenguaje no responde, la API usa el flujo fijo (clasificador por reglas y respuesta de plantilla), con el mismo formato de salida.
 
 ---
 
@@ -56,8 +56,8 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 | Campo | Tipo | Qué contiene |
 |---|---|---|
 | `respuesta` | texto | El texto que ve el usuario, en español claro. Si la barrera rechaza el texto redactado, es la respuesta de plantilla con los datos verificados. |
-| `estado` | texto | `respondida`, `abstenida` o `no_soportada` (ver §3). |
-| `consulta_id` | texto o `null` | `C1` a `C7`; `null` si la pregunta no está soportada. |
+| `estado` | texto | `respondida`, `abstenida`, `no_soportada` o `conversacion` (ver §3). |
+| `consulta_id` | texto o `null` | `C1` a `C7` (la última herramienta con evidencia del turno); `null` si no se llamó ninguna. |
 | `funcion` | texto o `null` | La función de evidencia usada (`evidence.<nombre>`). |
 | `parametros` | objeto | Los parámetros con los que se pidió la evidencia (ya validados contra los catálogos). |
 | `versiones` | objeto | Copia de `versiones` del paquete de evidencia. La app las muestra en cada respuesta. |
@@ -67,6 +67,7 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 | `consultas_disponibles` | lista | Solo con `no_soportada`: ejemplos de lo que sí se puede preguntar (uno por consulta del catálogo). |
 | `simulado` | booleano | Copia de `simulado` del paquete; la app avisa cuando la respuesta usa datos simulados. |
 | `conversacion_id` | texto o `null` | Conversación donde quedó guardado el turno; `null` si se pidió `guardar = false`. |
+| `herramientas` | lista | Herramientas que llamó el agente en este turno, en orden: `{"funcion", "parametros", "estado"}` (`estado` del paquete, o `error` si los parámetros no pasaron la validación). Vacía si contestó sin herramientas o con el flujo fijo. |
 | `grafica` | objeto o `null` | Gráfica que acompaña la respuesta, generada por la herramienta `src/assistant/charts.py` **solo con `cifras` y `tablas` del paquete** (tipos `factores`, `barras`, `linea`, `estrategia`). `null` si la consulta no tiene gráfica (C7) o el chat no respondió. *Agregado al integrar las Fases 1–3.* |
 
 ---
@@ -77,6 +78,7 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 |---|---|---|
 | `respondida` | La pregunta corresponde a una consulta del catálogo y la evidencia tiene `estado = "ok"`. | El texto redactado si pasó la barrera; si no, la respuesta de plantilla (`barrera.uso_plantilla = true`). |
 | `abstenida` | La evidencia tiene `estado` `no_evaluable` o `sin_evidencia`; los parámetros faltan o no se pudieron validar; los datos son raros (fuera de dominio, sin historia, o el monitoreo marca el modelo publicado para reentrenar); o el asistente no tiene certeza total de lo que diría. | Que no puede dar una respuesta adecuada y el `motivo` en lenguaje claro, sin cifras. |
+| `conversacion` | El agente contestó sin herramientas: saludos, qué puede hacer, cómo usar la herramienta, aclaraciones, o una respuesta con cifras que ya estaban en la conversación (pasan por la barrera contra los resultados anteriores). | El texto del agente. Si traía cifras sin respaldo, se cambia a `no_soportada`. |
 | `no_soportada` | El clasificador no ubica la pregunta con certeza en una consulta del catálogo (incluidas las ambiguas, las que piden algo que la herramienta no hace y los intentos de inyección de instrucciones). | Un mensaje breve y la lista `consultas_disponibles`. |
 
 **Regla de certeza (CLAUDE.md §4.13):** el asistente no alucina. Ante la duda, se abstiene con su motivo; abstenerse bien cuenta como una respuesta correcta y adivinar nunca. Una cifra con confianza Baja sí se puede dar, con su confianza escrita junto. Si el monitoreo marca el modelo publicado como "Revisar" (no "Reentrenar"), el asistente responde y agrega un aviso con el motivo.
