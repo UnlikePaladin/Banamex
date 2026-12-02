@@ -100,7 +100,9 @@ def answer(question: str, perfil: Optional[Dict[str, Any]] = None, lote_id: Opti
     # ===== Redacción y barrera =====
     out["estado"] = "respondida"
     draft = None
-    if llm is not None and use_llm_writer:
+    # La lista del glosario se muestra completa con la plantilla: el redactor podría omitir términos.
+    listing = paquete["consulta_id"] == "C7" and bool(paquete["parametros"].get("listar"))
+    if llm is not None and use_llm_writer and not listing:
         try:
             draft = _clean_llm_text(writer.write(question, paquete, llm))
         except LLMUnavailable:

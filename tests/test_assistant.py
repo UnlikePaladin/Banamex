@@ -242,3 +242,27 @@ def test_chat_devuelve_grafica_y_detecta_pedido():
     assert wants_chart("¿Me puedes mostrar una gráfica del lote?") and not wants_chart("¿Qué significa GCL?")
     r = chat.answer("Grafica qué significa GCL", llm=fake_llm())
     assert r["grafica"] is None and "no tiene gráfica" in r["respuesta"]
+
+
+# ===== Glosario completo (C7 con listar) =====
+@pytest.mark.parametrize("pregunta", ["¿Qué términos hay en el glosario?", "Dame todos los términos del glosario",
+                                      "¿Cuáles términos conoces?"])
+def test_c7_pide_todo_el_glosario(pregunta):
+    r = intent.classify(pregunta)
+    assert r.consulta_id == "C7" and not r.errores
+    assert r.parametros == {"termino": None, "listar": True}
+
+
+def test_c7_glosario_con_termino_define_ese_termino():
+    r = intent.classify("¿Qué dice el glosario de GCL?")
+    assert r.parametros == {"termino": "GCL"}
+
+
+def test_c7_termino_inexistente_se_pasa_y_no_se_lista():
+    llm = fake_llm(classifier=lambda _: json.dumps({"consulta_id": "C7", "termino": "FOOBARX"}))
+    r = intent.classify("¿Qué significa FOOBARX?", llm=llm)
+    assert r.parametros == {"termino": "FOOBARX"} and not r.errores
+
+
+def test_c7_sin_termino_es_error():
+    assert intent.classify("¿Qué significa?").errores

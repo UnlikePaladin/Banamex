@@ -41,7 +41,7 @@ GRUPOS = {
     "Sobre la cartera": ["Compara Costco con Home Depot en Over30",
                          "Grafica la evolución de Over30 en la vintage 202506",
                          "Muestra en una gráfica cómo se relaciona el canal con el impago"],
-    "Definiciones y lote": ["¿Qué significa GCL?", "¿Qué es el MOB?", "Resume los resultados del lote"],
+    "Definiciones y lote": ["¿Qué significa GCL?", "¿Qué términos hay en el glosario?", "Resume los resultados del lote"],
 }
 ESTADO = {"respondida": ":material/verified: Respuesta verificada",
           "abstenida": ":material/block: No hay datos suficientes para responder",

@@ -20,6 +20,10 @@ def verified_answer(paquete: Dict[str, Any]) -> str:
     Qué usa: frases_base (generadas por plantilla en la evidencia); en C7, los fragmentos
     de la base documental con su fuente. Si el paquete no trae frases, lista las cifras.
     """
+    if paquete.get("consulta_id") == "C7" and (paquete.get("parametros") or {}).get("listar") and paquete.get("fragmentos"):
+        items = "\n".join(f"- **{f['titulo']}**: {f['texto']}" for f in paquete["fragmentos"])
+        return (f"El glosario tiene {len(paquete['fragmentos'])} temas. Pregunta por cualquiera para ver su "
+                f"definición completa:\n\n{items}")
     if paquete.get("consulta_id") == "C7" and paquete.get("fragmentos"):
         first = paquete["fragmentos"][0]
         title = first.get("titulo")
