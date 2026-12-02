@@ -148,10 +148,10 @@ with col_list, card("panel_conversaciones"):
             st.caption("Aquí aparecerán tus conversaciones. Haz una pregunta para empezar la primera.")
         for c in conversations:
             is_current = c["id"] == current_id
+            # Sin tooltip (help): dentro del contenedor con desplazamiento, los de Streamlit se quedaban pegados.
+            # El número de preguntas y la fecha se ven en la cabecera de la conversación abierta.
             if st.button(c["titulo"], key=f"conv_{c['id']}", width="stretch",
-                         type="primary" if is_current else "tertiary",
-                         help=f"{c['mensajes']} pregunta{'s' if c['mensajes'] != 1 else ''} · "
-                              f"{local_time(c['actualizada'])}"):
+                         type="primary" if is_current else "tertiary"):
                 open_conversation(c["id"])
                 st.rerun()
     st.caption(":material/lock: Se guardan en esta computadora, sin las filas de los lotes.")
@@ -160,6 +160,9 @@ with col_list, card("panel_conversaciones"):
 with col_chat, card("panel_chat"):
     head, ideas, menu = st.columns([6, 1.3, 0.5], vertical_alignment="center", gap="small")
     head.markdown(f"**{current['titulo'] if current else 'Nueva conversación'}**")
+    if current:
+        head.caption(f"{current['mensajes']} pregunta{'s' if current['mensajes'] != 1 else ''} · "
+                     f"última el {local_time(current['actualizada'])}")
     if st.session_state["chat"]:
         with ideas.popover("Ideas", icon=":material/lightbulb:", width="stretch"):
             suggestions(1)
