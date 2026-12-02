@@ -348,6 +348,7 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
             # Agente (LangGraph): memoria por conversación (thread_id) y herramientas de evidencia.
             result = agent.respond(entrada.pregunta, state["graph"], thread_id=conversation_id,
                                    perfil=entrada.perfil, lote_id=entrada.lote_id, perfiles=entrada.perfiles,
+                                   perfil_activo=entrada.perfil_activo,
                                    max_steps=int(settings.get("max_pasos", 3)), fallback=fixed_flow)
         else:
             result = fixed_flow()

@@ -240,6 +240,8 @@ class ChatEntrada(BaseModel):
     perfiles: Optional[Dict[str, Dict[str, Any]]] = Field(
         default=None, max_length=8,
         description="Perfiles con nombre que se agregan a la conversación (por ejemplo, desde «Agregar a la comparación»).")
+    perfil_activo: Optional[str] = Field(default=None, max_length=60,
+                                         description="Perfil que el usuario eligió como activo en la interfaz.")
 
 
 class Barrera(BaseModel):

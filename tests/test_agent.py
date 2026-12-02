@@ -121,7 +121,7 @@ def test_perfil_de_sesion_va_en_el_sistema_y_en_la_herramienta():
               "rango_edad": "02| Young 25-30", "rango_score": "141-150"}
     g, model = graph([call("riesgo_de_perfil"), AIMessage("Este perfil tiene el riesgo indicado.")])
     out = agent.respond("¿Por qué este perfil tiene riesgo alto?", g, thread_id="t9", perfil=perfil)
-    assert "Perfil en uso" in model.seen[0][0].content
+    assert "- A (activo)" in model.seen[0][0].content
     assert out["consulta_id"] == "C1" and out["parametros"]["perfil"]["producto"] == "Costco"
 
 
@@ -234,12 +234,24 @@ def test_herramienta_de_perfil_por_nombre_y_perfil_inexistente():
     assert out["estado"] == "abstenida" and "«Z»" in out["motivo"]
 
 
-def test_perfil_de_la_interfaz_queda_activo_solo_si_cambia():
-    g, _ = graph([call("fijar_perfil", nombre="A", **PERFIL_A), AIMessage("ok"), AIMessage("ok")])
-    agent.respond("guarda A", g, thread_id="p5", perfil={**PERFIL_A, "producto": "Clasica"})
-    out = agent.respond("sigo", g, thread_id="p5", perfil={**PERFIL_A, "producto": "Clasica"})
-    assert out["perfil_activo"] == "A"  # el mismo perfil de la interfaz no le quita el lugar a A
-    assert profile_set.NOMBRE_SESION in out["perfiles"]
+def test_perfil_de_la_interfaz_solo_se_agrega_si_la_conversacion_no_tiene_perfiles():
+    g, _ = graph([AIMessage("ok"), AIMessage("ok"), AIMessage("ok")])
+    otro = {**PERFIL_A, "producto": "Clasica"}
+    out = agent.respond("hola", g, thread_id="p5", perfil=PERFIL_A)
+    assert out["perfiles"] == {"A": PERFIL_A} and out["perfil_activo"] == "A"  # nueva conversación: se agrega como A
+    out = agent.respond("sigo", g, thread_id="p5", perfil=otro)
+    assert list(out["perfiles"]) == ["A"]  # ya tiene perfiles: el calculado no se agrega solo
+    out = agent.respond("agrega C", g, thread_id="p5", perfiles={"Perfil C": otro, "Copia": PERFIL_A},
+                        perfil_activo="perfil c")
+    assert list(out["perfiles"]) == ["A", "Perfil C"] and out["perfil_activo"] == "Perfil C"  # sin duplicar A
+
+
+def test_el_activo_elegido_en_la_interfaz_es_el_que_usan_las_herramientas():
+    perfiles = {"A": PERFIL_A, "B": {**PERFIL_A, "rango_edad": "03| Mature >30"}}
+    g, _ = graph([AIMessage("ok"), call("riesgo_de_perfil"), AIMessage("Listo.")])
+    agent.respond("hola", g, thread_id="p11", perfiles=perfiles)
+    out = agent.respond("¿qué riesgo tiene?", g, thread_id="p11", perfil_activo="B")
+    assert out["perfil_activo"] == "B" and out["parametros"]["perfil"]["rango_edad"] == "03| Mature >30"
 
 
 def test_comparar_perfiles_del_lote_por_id():

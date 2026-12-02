@@ -69,7 +69,7 @@ _NOMBRE_PERFIL = {"type": "string", "description": "Nombre de un perfil de la co
 HERRAMIENTAS: Dict[str, Tuple[str, str, Dict[str, Any]]] = {
     "riesgo_de_perfil": ("C1", "Riesgo de atraso estimado (Over30 a 6 meses) de UN PERFIL concreto de clientes, su "
                                "nivel y qué características pesan más (SHAP). Solo para preguntas sobre un perfil; sin "
-                               "argumentos usa el perfil en uso. No sirve para definir términos.",
+                               "argumentos usa el perfil activo. No sirve para definir términos.",
                         {"type": "object", "properties": {"perfil": _NOMBRE_PERFIL, **_PERFIL_PROPS}}),
     "importancia_variable": ("C2", "Cómo se relaciona una variable de entrada con el impago: tasa observada por cada "
                                    "valor. mes_booking es el mes del calendario en que se abrió la cuenta (enero a "
@@ -85,7 +85,7 @@ HERRAMIENTAS: Dict[str, Tuple[str, str, Dict[str, Any]]] = {
                      "valor_a": {"type": "string"}, "valor_b": {"type": "string"}},
                   "required": ["dimension", "valor_a", "valor_b"]}),
     "estrategia_para_perfil": ("C4", "Qué estrategia (r.Reca champ o DARIA 1.6) tiene menos atrasos para un perfil, "
-                                     "con clientes asignados al azar. Sin argumentos usa el perfil en uso.",
+                                     "con clientes asignados al azar. Sin argumentos usa el perfil activo.",
                                {"type": "object", "properties": {"perfil": _NOMBRE_PERFIL, **{
                                    k: _PERFIL_PROPS[k] for k in ("producto", "canal", "rango_edad")}}}),
     "evolucion_vintage": ("C5", "Curva de Over30 acumulado mes a mes (MOB 0 a 6) de una vintage (mes de booking).",
@@ -514,16 +514,17 @@ def _response(**fields: Any) -> Dict[str, Any]:
 
 def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optional[Dict[str, Any]] = None,
             lote_id: Optional[str] = None, max_steps: int = 3, fallback: Optional[Callable[[], Dict[str, Any]]] = None,
-            perfiles: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+            perfiles: Optional[Dict[str, Dict[str, Any]]] = None, perfil_activo: Optional[str] = None) -> Dict[str, Any]:
     """Responde una pregunta dentro de una conversación.
 
     Parámetros:
         question: pregunta del usuario.
         graph: grafo compilado (build_graph) con checkpointer.
         thread_id: conversación (memoria de LangGraph). None = conversación de un solo turno (se borra al final).
-        perfil, lote_id: perfil y lote en uso en la sesión. Si el perfil cambió desde el turno anterior,
-            se guarda como «Perfil en uso» y queda activo.
+        perfil, lote_id: perfil calculado en la interfaz y lote en uso. El perfil solo se agrega si la
+            conversación todavía no tiene perfiles (con la primera letra libre, «A») y no repite uno que ya está.
         perfiles: perfiles con nombre que agrega la interfaz («Agregar a la comparación»).
+        perfil_activo: el perfil que el usuario eligió en la interfaz (las etiquetas); si existe, queda activo.
         max_steps: rondas máximas de herramientas por pregunta.
         fallback: función sin argumentos que responde con el flujo fijo si Ollama no responde.
     """
@@ -542,14 +543,7 @@ def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optio
     try:
         try:
             update: Dict[str, Any] = {"messages": [HumanMessage(question)]}
-            stored = previous.get("perfiles") or {}
-            if perfiles:
-                update["perfiles"] = dict(list(perfiles.items())[:profile_set.MAX_PERFILES])
-            if perfil and stored.get(profile_set.NOMBRE_SESION) != perfil:
-                update["perfiles"] = {**update.get("perfiles", {}), profile_set.NOMBRE_SESION: perfil}
-                update["perfil_activo"] = profile_set.NOMBRE_SESION
-            elif "perfiles" in update and not previous.get("perfil_activo"):
-                update["perfil_activo"] = next(iter(update["perfiles"]))
+            update.update(_profile_update(previous, perfil, perfiles, perfil_activo))
             graph.invoke(update, config)
         except GraphRecursionError:
             pass  # demasiadas rondas de herramientas: se responde con lo que trajeron
@@ -567,6 +561,31 @@ def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optio
     finally:
         if temporary and graph.checkpointer is not None:
             graph.checkpointer.delete_thread(thread_id)
+
+
+def _profile_update(previous: Dict[str, Any], perfil: Optional[Dict[str, Any]],
+                    perfiles: Optional[Dict[str, Dict[str, Any]]], perfil_activo: Optional[str]) -> Dict[str, Any]:
+    """Cambios de perfiles que manda la interfaz antes de la pregunta.
+
+    - Perfiles agregados con nombre: se suman (sin repetir uno que ya está con los mismos campos).
+    - Perfil calculado en «Evaluar un perfil»: solo si la conversación no tiene ninguno, como «A».
+    - Perfil activo: el que eligió el usuario en las etiquetas; si no, se queda el que había o el primero.
+    """
+    stored = dict(previous.get("perfiles") or {})
+    added: Dict[str, Dict[str, Any]] = {}
+    for name, p in list((perfiles or {}).items())[:profile_set.MAX_PERFILES]:
+        if not profile_set.same_as(p, {**stored, **added}):
+            added[name] = p
+    if perfil and not stored and not added and not profile_set.same_as(perfil, stored):
+        added[profile_set.next_name(stored)] = perfil
+    merged = {**stored, **added}
+    out: Dict[str, Any] = {"perfiles": added} if added else {}
+    chosen = profile_set.find(perfil_activo, merged)[0] if perfil_activo else None
+    active = chosen or (previous.get("perfil_activo") if previous.get("perfil_activo") in merged else None) \
+        or (next(iter(added)) if added else None)
+    if active and active != previous.get("perfil_activo"):
+        out["perfil_activo"] = active
+    return out
 
 
 def _drop_turn(graph, config, before: int) -> None:

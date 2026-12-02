@@ -68,11 +68,12 @@ def open_conversation(conversation_id: str) -> None:
     # Perfiles con nombre de la conversación (los guarda el agente; aquí solo se muestran).
     last = detail["mensajes_lista"][-1]["respuesta"] if detail["mensajes_lista"] else {}
     st.session_state["perfiles_conversacion"] = last.get("perfiles") or {}
-    st.session_state["perfil_activo"] = last.get("perfil_activo")
+    st.session_state["perfil_activo_pendiente"] = last.get("perfil_activo")
 
 
 def new_conversation() -> None:
-    st.session_state.update(chat=[], conversacion_id=None, perfiles_conversacion={})
+    st.session_state.update(chat=[], conversacion_id=None, perfiles_conversacion={}, perfiles_comparar={})
+    st.session_state.pop("perfil_activo", None)
 
 
 def ask(question: str) -> None:
@@ -174,39 +175,50 @@ with col_chat, card("panel_chat"):
                 new_conversation()
                 st.rerun()
     perfil, lote = st.session_state.get("perfil"), st.session_state.get("lote_id")
-    contexto = (f":material/person: Perfil en uso: **{profile_title(perfil)}**" if perfil else
-                ":material/person_off: Sin perfil en uso: elígelo en «Perfil» para preguntar por él.")
-    contexto += f" · :material/upload_file: Lote: **{lote}**" if lote else ""
-    st.caption(contexto)
-    # Perfiles con nombre: los de la conversación y los agregados que aún no se envían. La barra está siempre
-    # visible para que se sepa que se pueden agregar y comparar varios.
+    # Perfiles con nombre: los de la conversación y los agregados que aún no se envían. Una etiqueta por
+    # perfil; la elegida es el perfil activo, el que usa el asistente cuando la pregunta no nombra otro.
     en_conversacion = st.session_state.get("perfiles_conversacion") or {}
     pendientes = st.session_state.setdefault("perfiles_comparar", {})
     todos = {**en_conversacion, **pendientes}
     nombres = list(dict.fromkeys(list(en_conversacion) + list(pendientes)))
-    chips = "".join(f"<span class='chip-perfil{' chip-activo' if n == st.session_state.get('perfil_activo') else ''}' "
-                    f"title='{html.escape(profile_title(todos[n]))}'>{html.escape(n)}</span>" for n in nombres) or \
-        "<span class='chips-vacio'>ninguno todavía</span>"
-    c_chips, c_add, c_cmp = st.columns([4.2, 1.3, 1.5], vertical_alignment="center", gap="small")
-    c_chips.markdown(f"<div class='chips-perfiles'><span class='chips-titulo'>Perfiles para comparar:</span>{chips}</div>",
-                     unsafe_allow_html=True)
+    if st.session_state.get("perfil_activo_pendiente") in nombres:
+        st.session_state["perfil_activo"] = st.session_state.pop("perfil_activo_pendiente")
+    if nombres and st.session_state.get("perfil_activo") not in nombres:
+        st.session_state["perfil_activo"] = nombres[0]
+    c_pills, c_add, c_cmp = st.columns([4.2, 1.3, 1.5], vertical_alignment="bottom", gap="small")
+    with c_pills:
+        if nombres:
+            st.pills("Perfil activo (el asistente usa este si no nombras otro)", nombres, selection_mode="single",
+                     required=True, key="perfil_activo")
+        else:
+            st.markdown("<div class='chips-perfiles'><span class='chips-titulo'>Perfiles:</span>"
+                        "<span class='chips-vacio'>ninguno todavía; agrégalos o descríbelos en tu pregunta</span></div>",
+                        unsafe_allow_html=True)
+    activo = st.session_state.get("perfil_activo")
+    contexto = (f":material/person: **{activo}**: {profile_title(todos[activo])}" if activo in todos else
+                (f":material/person: Perfil calculado: {profile_title(perfil)} (se agrega como «A» con tu primera pregunta)"
+                 if perfil and not st.session_state["chat"] else ":material/person_off: Sin perfil activo."))
+    contexto += f" · :material/upload_file: Lote: **{lote}**" if lote else ""
     with c_add.popover("Agregar", icon=":material/library_add:", width="stretch"):
         if perfil:
-            st.markdown(f"**Perfil en uso:** {profile_title(perfil)}")
-            nombre = st.text_input("Nombre", value=chr(65 + len(nombres)) if len(nombres) < 26 else "Perfil",
-                                   max_chars=40, key="nombre_perfil_chat")
+            st.markdown(f"**Perfil calculado:** {profile_title(perfil)}")
+            libre = next((chr(c) for c in range(65, 91) if chr(c) not in todos), "Perfil")
+            nombre = st.text_input("Nombre", value=libre, max_chars=40, key="nombre_perfil_chat")
             if st.button("Agregar este perfil", icon=":material/add:", key="agregar_perfil_chat",
                          disabled=len(nombres) >= 8):
-                pendientes[nombre.strip() or "Perfil"] = dict(perfil)
+                nombre = nombre.strip() or libre
+                pendientes[nombre] = dict(perfil)
+                st.session_state["perfil_activo_pendiente"] = nombre
                 st.rerun()
         else:
-            st.caption("Todavía no hay un perfil en uso.")
+            st.caption("Todavía no hay un perfil calculado.")
         st.page_link("views/perfil.py", label="Crear o calcular uno en «Evaluar un perfil»", icon=":material/calculate:")
         st.caption("También puedes escribirlo: «guarda A: r.Reca champ, Costco por Costco, 25 a 30, score 141-150» o "
                    "«crea B igual que A pero mayores de 30».")
     c_cmp.button("Comparar", icon=":material/compare:", width="stretch", on_click=ask, disabled=len(nombres) < 2,
                  args=("Compara los perfiles " + ", ".join(nombres[:5]),), key="comparar_perfiles",
                  help="Necesitas al menos dos perfiles." if len(nombres) < 2 else None)
+    st.caption(contexto)
 
     messages = st.container(height=ALTURA, border=True, key="mensajes", autoscroll=True)
     with messages:
@@ -230,14 +242,16 @@ if question:
             user_bubble(question)
         with st.chat_message("assistant", avatar=":material/smart_toy:"), st.spinner("Buscando la evidencia y redactando…"):
             try:
-                reply = client.chat(question, perfil, lote, current_id, st.session_state.get("perfiles_comparar"))
+                reply = client.chat(question, perfil, lote, current_id, st.session_state.get("perfiles_comparar"),
+                                    st.session_state.get("perfil_activo"))
             except ApiError as exc:
                 reply = None
                 st.error(str(exc))
     if reply is not None:
         st.session_state["chat"].append((question, reply))
         # Los perfiles agregados ya quedaron en la conversación (estado del agente).
-        st.session_state.update(perfiles_comparar={}, perfiles_conversacion=reply.get("perfiles") or {},
-                                perfil_activo=reply.get("perfil_activo"))
+        st.session_state.update(perfiles_comparar={}, perfiles_conversacion=reply.get("perfiles") or {})
+        # El widget de etiquetas ya existe en esta ejecución: el activo nuevo se aplica en la siguiente.
+        st.session_state["perfil_activo_pendiente"] = reply.get("perfil_activo")
         st.session_state["conversacion_id"] = reply.get("conversacion_id")
         st.rerun()  # para ordenar la lista de conversaciones y dibujar la respuesta con las demás
