@@ -72,18 +72,18 @@ def test_evaluar_perfil_desde_csv():
     assert body[0] and body[1]["resultados"][0]["estado"] == "ok"
 
 
-def test_historial_en_la_barra_lateral():
+def test_historial_de_conversaciones():
     at = _app("views/asistente.py")
     _button(at, "¿Qué significa GCL?").click().run()
     assert not at.exception
     conv = at.session_state["conversacion_id"]
     assert conv
-    assert any(b.key == f"conv_{conv}" and b.label == "¿Qué significa GCL?" for b in at.sidebar.button)
+    assert any(b.key == f"conv_{conv}" and b.label == "¿Qué significa GCL?" for b in at.button)
     _button(at, "Nueva conversación").click().run()
     assert at.session_state["conversacion_id"] is None and at.session_state["chat"] == []
-    next(b for b in at.sidebar.button if b.key == f"conv_{conv}").click().run()
+    next(b for b in at.button if b.key == f"conv_{conv}").click().run()
     assert not at.exception
     assert at.session_state["conversacion_id"] == conv and len(at.session_state["chat"]) == 1
-    next(b for b in at.sidebar.button if b.key == f"borrar_{conv}").click().run()
+    next(b for b in at.button if b.key == f"borrar_{conv}").click().run()
     assert not at.exception and at.session_state["conversacion_id"] is None
-    assert f"conv_{conv}" not in [b.key for b in at.sidebar.button]
+    assert f"conv_{conv}" not in [b.key for b in at.button]

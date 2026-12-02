@@ -44,6 +44,20 @@ CSS = """
   .nivel { display:inline-block; padding: 0.22rem 0.75rem; border-radius: 999px; font-weight: 650; font-size: 1.05rem; }
   .inicio-titulo { font-size: 2.3rem; font-weight: 750; line-height: 1.15; color: var(--ink); max-width: 26ch;
                    margin: 0.6rem 0 0.6rem 0; }
+  /* Asistente: lista de conversaciones y panel de chat */
+  .st-key-historial button { justify-content:flex-start; text-align:left; border-radius:6px; padding:0.35rem 0.6rem; }
+  .st-key-historial button p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-key-historial .stButton, .st-key-historial .stButton button { width:100%; }
+  .st-key-historial button > div, .st-key-historial button [data-testid="stMarkdownContainer"] { justify-content:flex-start; text-align:left; width:100%; }
+  .st-key-historial button[kind="tertiary"]:hover { background:#EEF3F4; }
+  .st-key-historial .stButton button[kind="primary"] { background:#E3EEF0; color:var(--accent); border:1px solid #C5DCE0; }
+  .st-key-historial .stButton button[kind="primary"] p { font-weight:650; }
+  .st-key-mensajes { background:var(--paper); }
+  .st-key-mensajes [data-testid="stChatMessage"] { background:#FFFFFF; border:1px solid var(--line); border-radius:8px;
+                                                    padding:0.7rem 0.9rem; }
+  .chat-vacio { text-align:center; color:var(--muted); margin:1.2rem 0 1.4rem 0; font-size:0.98rem; }
+  .chat-vacio b { color:var(--ink); font-size:1.15rem; }
+  .st-key-panel_chat [data-testid="stChatInput"] { border:1px solid var(--accent); border-radius:8px; }
 </style>
 """
 
