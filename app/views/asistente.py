@@ -16,13 +16,24 @@ import streamlit as st
 from app.client import ApiError
 from app.ui import chart_from_spec, get_client, page_header, profile_title
 
-page_header("Asistente",
-            "Pregunta en español. El asistente busca la cifra con una herramienta del sistema, la redacta y verifica "
-            "que cada número sea real. Si pides una gráfica, la dibuja con esos mismos datos.")
+page_header("Asistente", "Cifras verificadas en español, con gráficas hechas con los mismos datos.", compact=True)
+# Esta página usa todo el ancho y el alto de la ventana: la conversación llena la pantalla.
+st.markdown("""<style>
+  .block-container { max-width: 1680px; padding-top: 4.4rem; padding-bottom: 0.5rem; }
+  /* Streamlit fija el alto en el contenedor y en su envoltura (también como flex-basis): se cambian por
+     uno que depende del alto de la ventana. */
+  :root { --alto-mensajes: max(380px, calc(100vh - 370px)); --alto-lista: calc(var(--alto-mensajes) - 10px); }
+  [data-testid="stLayoutWrapper"]:has(> .st-key-mensajes), .st-key-mensajes {
+      height: var(--alto-mensajes) !important; flex: 0 0 var(--alto-mensajes) !important; }
+  [data-testid="stLayoutWrapper"]:has(> .st-key-historial), .st-key-historial {
+      height: var(--alto-lista) !important; flex: 0 0 var(--alto-lista) !important; }
+  .st-key-mensajes [data-testid="stChatMessage"] p, .st-key-mensajes [data-testid="stChatMessage"] li { font-size: 1.04rem; }
+  .pie { margin-top: 0.8rem; }
+</style>""", unsafe_allow_html=True)
 client = get_client()
 st.session_state.setdefault("conversacion_id", None)
 
-ALTURA = 540  # alto de la lista de conversaciones y del área de mensajes (con desplazamiento)
+ALTURA = 540  # alto inicial de la lista y de los mensajes; el CSS de arriba lo ajusta al alto de la ventana
 GRUPOS = {
     "Sobre un perfil": ["¿Por qué este perfil tiene riesgo alto?", "¿Qué estrategia conviene para este perfil?",
                         "Grafica los factores que explican el riesgo de este perfil"],
@@ -101,7 +112,7 @@ if link_id and link_id != st.session_state["conversacion_id"] and any(c["id"] ==
 current_id = st.session_state["conversacion_id"]
 current = next((c for c in conversations if c["id"] == current_id), None)
 
-col_list, col_chat = st.columns([1.15, 3], gap="medium")
+col_list, col_chat = st.columns([1, 4], gap="medium")
 
 # ===== Columna izquierda: conversaciones guardadas =====
 with col_list, st.container(border=True, key="panel_conversaciones"):

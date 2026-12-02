@@ -55,6 +55,9 @@ CSS = """
   .st-key-mensajes { background:var(--paper); }
   .st-key-mensajes [data-testid="stChatMessage"] { background:#FFFFFF; border:1px solid var(--line); border-radius:8px;
                                                     padding:0.7rem 0.9rem; }
+  .cabecera-compacta { display:flex; align-items:baseline; gap:1rem; flex-wrap:wrap; margin:0 0 0.6rem 0; }
+  .cabecera-compacta .titulo { font-size:1.45rem; font-weight:700; color:var(--ink); }
+  .cabecera-compacta .proposito-corto { color:var(--muted); font-size:0.95rem; }
   .chat-vacio { text-align:center; color:var(--muted); margin:1.2rem 0 1.4rem 0; font-size:0.98rem; }
   .chat-vacio b { color:var(--ink); font-size:1.15rem; }
   .st-key-panel_chat [data-testid="stChatInput"] { border:1px solid var(--accent); border-radius:8px; }
@@ -88,10 +91,17 @@ def thresholds() -> Dict[str, float]:
 
 
 # ===== Cabeceras y textos =====
-def page_header(title: str, purpose: str, steps: Optional[List[str]] = None) -> None:
-    """Título, para qué sirve la página y, si hay, los pasos en una línea."""
-    st.title(title)
-    st.markdown(f"<p class='proposito'>{purpose}</p>", unsafe_allow_html=True)
+def page_header(title: str, purpose: str, steps: Optional[List[str]] = None, compact: bool = False) -> None:
+    """Título, para qué sirve la página y, si hay, los pasos en una línea.
+
+    compact: título y propósito en una sola línea pequeña (páginas que necesitan el alto, como el asistente).
+    """
+    if compact:
+        st.markdown(f"<div class='cabecera-compacta'><span class='titulo'>{title}</span>"
+                    f"<span class='proposito-corto'>{purpose}</span></div>", unsafe_allow_html=True)
+    else:
+        st.title(title)
+        st.markdown(f"<p class='proposito'>{purpose}</p>", unsafe_allow_html=True)
     if steps:
         items = "".join(f"<span><b>{i}</b>{s}</span>" for i, s in enumerate(steps, start=1))
         st.markdown(f"<div class='pasos'>{items}</div>", unsafe_allow_html=True)
