@@ -237,6 +237,9 @@ class ChatEntrada(BaseModel):
     conversacion_id: Optional[str] = Field(
         default=None, description="Conversación del historial donde se guarda el turno; sin ella se crea una nueva.")
     guardar: bool = Field(default=True, description="False para no guardar el turno en el historial.")
+    perfiles: Optional[Dict[str, Dict[str, Any]]] = Field(
+        default=None, max_length=8,
+        description="Perfiles con nombre que se agregan a la conversación (por ejemplo, desde «Agregar a la comparación»).")
 
 
 class Barrera(BaseModel):
@@ -262,6 +265,9 @@ class ChatRespuesta(BaseModel):
         default=None, description="Especificación de la gráfica (src/assistant/charts.py); cifras solo del paquete.")
     herramientas: List[Dict[str, Any]] = Field(
         default=[], description="Herramientas que llamó el agente en este turno: funcion, parametros y estado.")
+    perfiles: Dict[str, Dict[str, Any]] = Field(
+        default={}, description="Perfiles con nombre de la conversación (solo campos del catálogo, sin cifras).")
+    perfil_activo: Optional[str] = None
     compactacion: Optional[Dict[str, Any]] = Field(
         default=None, description="Si este turno resumió la parte más antigua de la conversación: {'resumen': texto}.")
 

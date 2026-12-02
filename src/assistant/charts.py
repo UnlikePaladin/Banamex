@@ -51,6 +51,12 @@ def chart_for(paquete: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
     if paquete.get("estado") != "ok":
         return None
+    if paquete.get("funcion") == "assistant.compare_profiles":
+        rows = [r for r in paquete.get("comparacion", []) if r["estado"] == "ok" and r["tasa"] is not None]
+        return {"tipo": "barras", "titulo": "Riesgo estimado de cada perfil: atrasos de más de 30 días en 6 meses",
+                "categorias": [r["nombre"] for r in rows], "valores": [r["tasa"] for r in rows], "formato": "tasa",
+                "niveles": [r["nivel"] for r in rows],
+                "nota": "Color por nivel de riesgo. Estimación del modelo publicado; describe, no indica causas."}
     cid = paquete.get("consulta_id")
     cifras = paquete.get("cifras", {})
     tabla = _table(paquete)

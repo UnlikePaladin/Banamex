@@ -131,9 +131,9 @@ class ApiClient:
         return self._ok("POST", "/historico/comparar", content=data, headers={"Content-Type": "text/csv"})
 
     def chat(self, pregunta: str, perfil: Optional[Dict[str, Any]], lote_id: Optional[str],
-             conversacion_id: Optional[str] = None) -> Dict[str, Any]:
+             conversacion_id: Optional[str] = None, perfiles: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
         return self._ok("POST", "/chat", json={"pregunta": pregunta, "perfil": perfil, "lote_id": lote_id,
-                                               "conversacion_id": conversacion_id})
+                                               "conversacion_id": conversacion_id, "perfiles": perfiles or None})
 
     # ===== Historial de conversaciones =====
     def conversaciones(self, limite: int = 100) -> list:
