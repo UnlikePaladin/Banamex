@@ -262,6 +262,8 @@ class ChatRespuesta(BaseModel):
         default=None, description="Especificación de la gráfica (src/assistant/charts.py); cifras solo del paquete.")
     herramientas: List[Dict[str, Any]] = Field(
         default=[], description="Herramientas que llamó el agente en este turno: funcion, parametros y estado.")
+    compactacion: Optional[Dict[str, Any]] = Field(
+        default=None, description="Si este turno resumió la parte más antigua de la conversación: {'resumen': texto}.")
 
 
 # ===== Historial de conversaciones =====

@@ -49,6 +49,7 @@ def graph(script, **kwargs):
 def test_conversacion_sin_herramientas_y_sin_cifras():
     g, _ = graph([AIMessage("Hola. Puedo comparar productos, definir términos y más.")])
     out = agent.respond("hola, ¿qué puedes hacer?", g, thread_id="t1")
+    assert out["compactacion"] is None
     assert out["estado"] == "conversacion" and out["herramientas"] == [] and out["respuesta"].startswith("Hola")
 
 
@@ -129,7 +130,8 @@ def test_compactar_resume_y_quita_mensajes_viejos():
     g, model = graph(respuestas + [AIMessage("Resumen: se habló de Costco."), AIMessage("Listo.")], max_tokens=400)
     for i in range(3):
         agent.respond(f"pregunta {i}", g, thread_id="t10")
-    agent.respond("otra", g, thread_id="t10")
+    out = agent.respond("otra", g, thread_id="t10")
+    assert out["compactacion"] == {"resumen": "Resumen: se habló de Costco."}
     state = g.get_state({"configurable": {"thread_id": "t10"}}).values
     assert state["resumen"] == "Resumen: se habló de Costco."
     assert not any(isinstance(m, HumanMessage) and m.content == "pregunta 0" for m in state["messages"])
@@ -167,3 +169,9 @@ def test_api_usa_el_agente_y_borra_su_memoria(tmp_path):
     assert any(m.content == "hola" for m in model.seen[-1] if isinstance(m, HumanMessage))
     c.delete(f"/conversaciones/{conv}")
     assert list(saver.list({"configurable": {"thread_id": conv}})) == []
+
+
+def test_presupuesto_de_historial_sale_de_la_ventana_del_modelo():
+    config = load_config()
+    assert agent.history_budget(config) == int(config["asistente"]["num_ctx"] * config["asistente"]["fraccion_historial"])
+    assert agent.history_budget({"asistente": {"num_ctx": 32768, "fraccion_historial": 0.5}}) == 16384

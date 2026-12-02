@@ -91,6 +91,13 @@ def user_bubble(text: str) -> None:
 
 
 def show_answer(r: dict, key: str) -> None:
+    if r.get("compactacion"):
+        # Aviso de compactación: el agente resumió lo más antiguo para seguir recordándolo.
+        with st.expander(":material/compress: Se resumió la parte más antigua de la conversación para que el "
+                         "asistente la siga recordando"):
+            st.caption("La conversación completa sigue aquí; el asistente ahora recuerda lo más antiguo por este "
+                       "resumen, sin cifras.")
+            st.write(r["compactacion"]["resumen"])
     st.caption(ESTADO.get(r["estado"], r["estado"]))
     st.write(r["respuesta"])
     for example in r.get("consultas_disponibles", []):

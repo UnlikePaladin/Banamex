@@ -116,7 +116,8 @@ def main() -> int:
         import time
         from langgraph.checkpoint.memory import InMemorySaver
         from src.assistant import agent
-        graph = agent.build_graph(agent.make_chat_model(config, seed=config["seed"]), checkpointer=InMemorySaver())
+        graph = agent.build_graph(agent.make_chat_model(config, seed=config["seed"]), checkpointer=InMemorySaver(),
+                                  max_tokens=agent.history_budget(config))
 
         def responder(question, perfil, lote):
             start = time.perf_counter()
