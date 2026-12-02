@@ -157,7 +157,11 @@ def bars(spec: Dict[str, Any]) -> go.Figure:
         pairs.sort(key=lambda p: p[1], reverse=True)
     categories = [c for c, _ in pairs]
     values = [v * 100 if is_rate else v for _, v in pairs]
-    if spec.get("colores") == "riesgo":
+    if spec.get("niveles"):
+        # Un nivel de riesgo por barra (comparación de perfiles): el color sale del nivel, no de la categoría.
+        levels = dict(zip(spec["categorias"], spec["niveles"]))
+        colors = [RIESGO.get(levels.get(c), MUTED) for c in categories]
+    elif spec.get("colores") == "riesgo":
         colors = [RIESGO.get(c, MUTED) for c in categories]
     elif spec.get("colores") == "extremos" and len(values) > 2:
         # La más alta en rojo y la más baja en verde; el resto en gris para no competir.

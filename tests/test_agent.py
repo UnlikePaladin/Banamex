@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 
-from src.assistant import agent
+from src.assistant import agent, profile_set
 from src.evidence import get_evidence
 from src.utils import load_config
 
@@ -175,3 +175,106 @@ def test_presupuesto_de_historial_sale_de_la_ventana_del_modelo():
     config = load_config()
     assert agent.history_budget(config) == int(config["asistente"]["num_ctx"] * config["asistente"]["fraccion_historial"])
     assert agent.history_budget({"asistente": {"num_ctx": 32768, "fraccion_historial": 0.5}}) == 16384
+
+
+# ===== Varios perfiles en una conversación =====
+PERFIL_A = {"estrategia": "r.Reca champ", "segmento_estrategia": "Costco", "producto": "Costco", "canal": "Costco",
+            "rango_edad": "02| Young 25-30", "rango_score": "141-150"}
+
+
+def test_fijar_perfil_basado_en_otro_y_comparar():
+    g, model = graph([
+        call("fijar_perfil", nombre="A", **PERFIL_A),
+        AIMessage("Listo, A quedó guardado."),
+        call("fijar_perfil", nombre="B", basado_en="A", rango_edad="mayores de 30"),
+        AIMessage("Listo, B es igual que A pero mayores de 30."),
+        call("comparar_perfiles", nombres=["A", "B"]),
+        lambda msgs: AIMessage(next(m for m in reversed(msgs) if isinstance(m, ToolMessage)).content[:0]
+                               + "Comparé A y B."),
+    ])
+    agent.respond("Guarda A: r.Reca champ Costco por Costco, 25 a 30, score 141-150", g, thread_id="p1")
+    out = agent.respond("Crea B igual que A pero mayores de 30", g, thread_id="p1")
+    assert out["estado"] == "conversacion" and set(out["perfiles"]) == {"A", "B"} and out["perfil_activo"] == "B"
+    assert out["perfiles"]["B"]["rango_edad"] == "03| Mature >30" and out["perfiles"]["B"]["producto"] == "Costco"
+    out = agent.respond("Compara A con B", g, thread_id="p1")
+    assert out["estado"] == "respondida" and out["funcion"] == "assistant.compare_profiles"
+    assert out["grafica"]["tipo"] == "barras" and out["grafica"]["categorias"] == ["A", "B"]
+    paquete = model.seen[-1][-1].artifact["paquete"]
+    assert "diferencia_tasa_B" in paquete["cifras"] and paquete["tablas"][1]["filas"] == [["rango_edad"]]
+    # Los perfiles van en el mensaje de sistema del siguiente turno, sin cifras.
+    assert "Perfiles de esta conversación" in model.seen[-1][0].content
+
+
+def test_comparar_con_cifras_de_la_herramienta_pasa_la_barrera_y_la_inventada_no():
+    def texto(msgs):
+        paquete = next(m for m in reversed(msgs) if isinstance(m, ToolMessage)).artifact["paquete"]
+        return AIMessage(" ".join(paquete["frases_base"]))
+    perfiles = {"A": PERFIL_A, "B": {**PERFIL_A, "rango_edad": "03| Mature >30"}}
+    g, _ = graph([call("comparar_perfiles", nombres=["A", "B"]), texto,
+                  call("comparar_perfiles", nombres=["A", "B"]), AIMessage("A tiene 55.5% y B 1.1%.")])
+    out = agent.respond("Compara A con B", g, thread_id="p2", perfiles=perfiles)
+    assert out["barrera"]["aprobada"] and not out["barrera"]["uso_plantilla"]
+    out = agent.respond("otra vez", g, thread_id="p2")
+    assert out["barrera"]["uso_plantilla"] and "55.5" not in out["respuesta"]
+
+
+def test_fijar_perfil_invalido_no_cambia_el_estado():
+    g, _ = graph([call("fijar_perfil", nombre="X", producto="NoExiste"), AIMessage("No pude guardarlo.")])
+    out = agent.respond("Guarda X con producto NoExiste", g, thread_id="p3")
+    assert out["perfiles"] == {} and out["herramientas"][0]["estado"] == "error" and out["estado"] == "conversacion"
+
+
+def test_herramienta_de_perfil_por_nombre_y_perfil_inexistente():
+    perfiles = {"A": PERFIL_A}
+    g, _ = graph([call("riesgo_de_perfil", perfil="a"), AIMessage("Listo."),
+                  call("riesgo_de_perfil", perfil="Z"), AIMessage("No existe.")])
+    out = agent.respond("riesgo de a", g, thread_id="p4", perfiles=perfiles)
+    assert out["consulta_id"] == "C1" and out["parametros"]["perfil"]["producto"] == "Costco"
+    out = agent.respond("riesgo de Z", g, thread_id="p4")
+    assert out["estado"] == "abstenida" and "«Z»" in out["motivo"]
+
+
+def test_perfil_de_la_interfaz_queda_activo_solo_si_cambia():
+    g, _ = graph([call("fijar_perfil", nombre="A", **PERFIL_A), AIMessage("ok"), AIMessage("ok")])
+    agent.respond("guarda A", g, thread_id="p5", perfil={**PERFIL_A, "producto": "Clasica"})
+    out = agent.respond("sigo", g, thread_id="p5", perfil={**PERFIL_A, "producto": "Clasica"})
+    assert out["perfil_activo"] == "A"  # el mismo perfil de la interfaz no le quita el lugar a A
+    assert profile_set.NOMBRE_SESION in out["perfiles"]
+
+
+def test_comparar_perfiles_del_lote_por_id():
+    import pandas as pd
+    from src.evidence.batches import RESULT_COLUMNS, register_batch
+    rows = [{c: None for c in RESULT_COLUMNS} | {**PERFIL_A, "id_perfil": "P001"},
+            {c: None for c in RESULT_COLUMNS} | {**PERFIL_A, "canal": "Aeropuerto", "id_perfil": "P002"}]
+    lote = register_batch(pd.DataFrame(rows))
+    paquete, errors = profile_set.compare(["p001", "P002"], {}, lote, get_evidence)
+    assert not errors and [r["nombre"] for r in paquete["comparacion"]] == ["P001", "P002"]
+    assert profile_set.compare(["A"], {}, None, get_evidence)[1]  # menos de dos perfiles
+
+
+def test_argumentos_none_como_texto_se_ignoran():
+    g, _ = graph([call("fijar_perfil", nombre="A", basado_en="None", **PERFIL_A), AIMessage("Listo.")])
+    out = agent.respond("guarda A", g, thread_id="p6")
+    assert out["perfiles"]["A"] == PERFIL_A and out["herramientas"][0]["estado"] == "ok"
+
+
+def test_fijar_perfil_fuera_de_dominio_se_rechaza():
+    dominio = [{"familia": "Recalibration", "segmento_estrategia": "Costco", "producto": "Costco", "canal": "Costco",
+                "linea": True, "riesgo": True}]
+    model = ScriptedModel(script=[call("fijar_perfil", nombre="C", **{**PERFIL_A, "canal": "Aeropuerto"}),
+                                  AIMessage("No se pudo.")], seen=[])
+    g = agent.build_graph(model, checkpointer=InMemorySaver(), domain_fn=lambda: dominio)
+    out = agent.respond("guarda C", g, thread_id="p7")
+    assert out["perfiles"] == {} and out["herramientas"][0]["estado"] == "error"
+    assert profile_set.domain_errors(PERFIL_A, dominio) == []
+
+
+def test_error_de_perfil_con_texto_rechazado_explica_el_motivo():
+    dominio = [{"familia": "Recalibration", "segmento_estrategia": "Costco", "producto": "Costco", "canal": "Costco",
+                "linea": True, "riesgo": True}]
+    model = ScriptedModel(script=[call("fijar_perfil", nombre="C", **{**PERFIL_A, "canal": "Aeropuerto"}),
+                                  AIMessage("El canal tiene 42.1% de mora.")], seen=[])
+    g = agent.build_graph(model, checkpointer=InMemorySaver(), domain_fn=lambda: dominio)
+    out = agent.respond("guarda C", g, thread_id="p8")
+    assert out["estado"] == "conversacion" and "No pude guardar «C»" in out["respuesta"] and "42.1" not in out["respuesta"]

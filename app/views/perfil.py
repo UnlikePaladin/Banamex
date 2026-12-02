@@ -133,6 +133,20 @@ result = st.session_state.get("perfil_resultado")
 if result:
     with card("perfil_3"):
         profile_result(result, key="perfil")
+    # Varios perfiles en una conversación: este se agrega con un nombre y el asistente lo puede comparar.
+    pendientes = st.session_state.setdefault("perfiles_comparar", {})
+    with st.container(border=True):
+        a1, a2, a3 = st.columns([2, 1.3, 1.3], vertical_alignment="bottom")
+        nombre = a1.text_input("Nombre para comparar", value=f"Perfil {chr(65 + len(pendientes))}" if len(pendientes) < 26
+                               else "Perfil", max_chars=40, key="nombre_comparar",
+                               help="Así lo llamarás en el asistente: «compara A con B».")
+        if a2.button("Agregar a la comparación", icon=":material/library_add:", width="stretch",
+                     disabled=len(pendientes) >= 8):
+            pendientes[nombre.strip() or "Perfil"] = {k: result[k] for k in profiles.PERFIL_CLAVES}
+            st.toast(f"«{nombre}» se agregó. Ve al asistente y pídele que compare los perfiles.", icon=":material/check:")
+        if pendientes:
+            a3.page_link("views/asistente.py", label=f"Comparar {len(pendientes)} en el asistente", icon=":material/forum:")
+            st.caption("Agregados: " + ", ".join(pendientes) + ". El asistente los recibe con tu siguiente pregunta.")
     st.markdown("**¿Quieres saber más de este perfil?**")
     b1, b2, b3 = st.columns(3)
     preguntas = [(b1, "¿Por qué tiene este riesgo?", "¿Por qué este perfil tiene riesgo alto?"),

@@ -42,7 +42,7 @@ Son dos cosas distintas que se guardan juntas:
 | Qué | Para qué | Dónde (local) | Con contenedores |
 |---|---|---|---|
 | Historial de conversaciones (`src/history/store.py`) | Lo que lista y reabre la interfaz: título, preguntas, respuestas con su gráfica, perfil y `lote_id` | `data/historial/conversaciones.db` (SQLAlchemy) | PostgreSQL con la misma clase (`DATABASE_URL=postgresql+psycopg://…`) |
-| Memoria del agente (checkpointer de LangGraph) | Lo que el modelo recuerda: mensajes, llamadas y resultados de herramientas, y el resumen de lo compactado | `data/historial/agente.db` (`SqliteSaver`) | `PostgresSaver` (`langgraph-checkpoint-postgres`) en la misma base |
+| Memoria del agente (checkpointer de LangGraph) | Lo que el modelo recuerda: mensajes, llamadas y resultados de herramientas, el resumen de lo compactado y los perfiles con nombre de la conversación (`perfiles`, `perfil_activo`; solo campos del catálogo) | `data/historial/agente.db` (`SqliteSaver`) | `PostgresSaver` (`langgraph-checkpoint-postgres`) en la misma base |
 
 - **Servicios de la API:** `POST /chat` con `conversacion_id` (sin ella crea una); `GET/POST /conversaciones`; `GET/PATCH/DELETE /conversaciones/{id}`. Borrar una conversación borra también su memoria (`delete_thread`).
 - **Privacidad (PLAN.md 4.6):** se guarda el `lote_id`, nunca las filas del lote. Las herramientas solo devuelven resúmenes del lote.

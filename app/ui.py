@@ -101,6 +101,11 @@ CSS = """
   .pregunta-usuario { padding-top: 0.15rem; font-size: 1.04rem; color: var(--ink); }
   .st-key-mensajes [data-testid="stChatMessageAvatarCustom"] { background: var(--petroleo); color: var(--aqua); border-radius: 8px; }
   .st-key-mensajes [data-testid="stChatMessageAvatarCustom"] [data-testid="stIconMaterial"] { color: var(--aqua) !important; }
+  .chips-perfiles { display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; font-size:0.9rem; }
+  .chips-titulo { color: var(--muted); margin-right: 0.2rem; }
+  .chip-perfil { background: var(--hielo); color: var(--petroleo); border: 1px solid #BFE3EA; border-radius: 999px;
+                 padding: 0.12rem 0.7rem; font-weight: 600; }
+  .chip-activo { background: var(--petroleo); color: #FFFFFF; border-color: var(--petroleo); }
   .chat-vacio { text-align:center; color:var(--muted); margin:1.4rem 0 1.4rem 0; font-size:1rem; }
   .chat-vacio b { color:var(--petroleo); font-size:1.3rem; display:block; margin-bottom:0.2rem; }
   .st-key-card_panel_chat [data-testid="stChatInput"] { border:2px solid var(--petroleo); border-radius:10px; background:#FFFFFF; }

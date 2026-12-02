@@ -65,10 +65,14 @@ def open_conversation(conversation_id: str) -> None:
     perfiles = [m["perfil"] for m in detail["mensajes_lista"] if m.get("perfil")]
     if perfiles:
         st.session_state["perfil"] = perfiles[-1]
+    # Perfiles con nombre de la conversación (los guarda el agente; aquí solo se muestran).
+    last = detail["mensajes_lista"][-1]["respuesta"] if detail["mensajes_lista"] else {}
+    st.session_state["perfiles_conversacion"] = last.get("perfiles") or {}
+    st.session_state["perfil_activo"] = last.get("perfil_activo")
 
 
 def new_conversation() -> None:
-    st.session_state.update(chat=[], conversacion_id=None)
+    st.session_state.update(chat=[], conversacion_id=None, perfiles_conversacion={})
 
 
 def ask(question: str) -> None:
@@ -99,7 +103,8 @@ def show_answer(r: dict, key: str) -> None:
                        "resumen, sin cifras.")
             st.write(r["compactacion"]["resumen"])
     st.caption(ESTADO.get(r["estado"], r["estado"]))
-    st.write(r["respuesta"])
+    # «$23,196»: sin escapar, Streamlit lo toma como fórmula matemática.
+    st.markdown(r["respuesta"].replace("$", "\\$"))
     for example in r.get("consultas_disponibles", []):
         st.write("• " + example)
     if r.get("grafica"):
@@ -173,6 +178,20 @@ with col_chat, card("panel_chat"):
                 ":material/person_off: Sin perfil en uso: elígelo en «Perfil» para preguntar por él.")
     contexto += f" · :material/upload_file: Lote: **{lote}**" if lote else ""
     st.caption(contexto)
+    # Perfiles con nombre: los de la conversación y los agregados desde «Evaluar un perfil» que aún no se envían.
+    en_conversacion = st.session_state.get("perfiles_conversacion") or {}
+    pendientes = st.session_state.get("perfiles_comparar") or {}
+    nombres = list(dict.fromkeys(list(en_conversacion) + list(pendientes)))
+    if nombres:
+        chips = "".join(f"<span class='chip-perfil{' chip-activo' if n == st.session_state.get('perfil_activo') else ''}' "
+                        f"title='{html.escape(profile_title({**en_conversacion, **pendientes}[n]))}'>"
+                        f"{html.escape(n)}</span>" for n in nombres)
+        c_chips, c_btn = st.columns([5, 1.4], vertical_alignment="center")
+        c_chips.markdown(f"<div class='chips-perfiles'><span class='chips-titulo'>Perfiles:</span>{chips}</div>",
+                         unsafe_allow_html=True)
+        if len(nombres) >= 2:
+            c_btn.button("Comparar perfiles", icon=":material/compare:", width="stretch", on_click=ask,
+                         args=("Compara los perfiles " + ", ".join(nombres[:5]),), key="comparar_perfiles")
 
     messages = st.container(height=ALTURA, border=True, key="mensajes", autoscroll=True)
     with messages:
@@ -196,11 +215,14 @@ if question:
             user_bubble(question)
         with st.chat_message("assistant", avatar=":material/smart_toy:"), st.spinner("Buscando la evidencia y redactando…"):
             try:
-                reply = client.chat(question, perfil, lote, current_id)
+                reply = client.chat(question, perfil, lote, current_id, st.session_state.get("perfiles_comparar"))
             except ApiError as exc:
                 reply = None
                 st.error(str(exc))
     if reply is not None:
         st.session_state["chat"].append((question, reply))
+        # Los perfiles agregados ya quedaron en la conversación (estado del agente).
+        st.session_state.update(perfiles_comparar={}, perfiles_conversacion=reply.get("perfiles") or {},
+                                perfil_activo=reply.get("perfil_activo"))
         st.session_state["conversacion_id"] = reply.get("conversacion_id")
         st.rerun()  # para ordenar la lista de conversaciones y dibujar la respuesta con las demás

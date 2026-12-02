@@ -332,7 +332,7 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
             state["graph"] = agent.build_graph(chat_model or agent.make_chat_model(config, seed=config["seed"]),
                                                checkpointer=checkpointer or agent.make_checkpointer(config),
                                                max_tokens=agent.history_budget(config),
-                                               evidence_fn=evidence_for_chat)
+                                               evidence_fn=evidence_for_chat, domain_fn=predictor.domain)
         start = time.perf_counter()
         if entrada.conversacion_id and not history.exists(entrada.conversacion_id):
             raise HTTPException(404, detail="La conversación no existe (pudo haberse borrado). Empieza una nueva.")
@@ -347,7 +347,7 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         if use_agent:
             # Agente (LangGraph): memoria por conversación (thread_id) y herramientas de evidencia.
             result = agent.respond(entrada.pregunta, state["graph"], thread_id=conversation_id,
-                                   perfil=entrada.perfil, lote_id=entrada.lote_id,
+                                   perfil=entrada.perfil, lote_id=entrada.lote_id, perfiles=entrada.perfiles,
                                    max_steps=int(settings.get("max_pasos", 3)), fallback=fixed_flow)
         else:
             result = fixed_flow()
