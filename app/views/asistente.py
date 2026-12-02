@@ -193,7 +193,7 @@ with col_chat, card("panel_chat"):
     with c_add.popover("Agregar", icon=":material/library_add:", width="stretch"):
         if perfil:
             st.markdown(f"**Perfil en uso:** {profile_title(perfil)}")
-            nombre = st.text_input("Nombre", value=f"Perfil {chr(65 + len(nombres))}" if len(nombres) < 26 else "Perfil",
+            nombre = st.text_input("Nombre", value=chr(65 + len(nombres)) if len(nombres) < 26 else "Perfil",
                                    max_chars=40, key="nombre_perfil_chat")
             if st.button("Agregar este perfil", icon=":material/add:", key="agregar_perfil_chat",
                          disabled=len(nombres) >= 8):

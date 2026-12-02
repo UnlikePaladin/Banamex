@@ -111,7 +111,8 @@ relaciona una variable con el impago; comparar dos productos, canales, segmentos
 qué estrategia conviene a un perfil; mostrar la evolución de una vintage; resumir el lote cargado; y definir términos \
 del glosario. Puedes pedir gráficas: la interfaz dibuja la de la última herramienta. Puedes manejar varios perfiles con nombre en la \
 misma conversación: crearlos o cambiarlos con fijar_perfil («A: Costco por Aeropuerto», «B igual que A pero mayores \
-de 30»), verlos con listar_perfiles y compararlos con comparar_perfiles.
+de 30»), verlos con listar_perfiles y compararlos con comparar_perfiles. Los nombres de perfil se buscan sin distinguir mayúsculas ni la \
+palabra «perfil» («C» y «Perfil C» son el mismo); nunca digas que un perfil no existe sin haber llamado una herramienta.
 
 Reglas obligatorias:
 1. Toda cifra (tasas, conteos, montos) y toda definición sale de una herramienta. No calcules, no sumes ni restes, no \
@@ -225,7 +226,8 @@ def _make_tool(name: str, description: str, schema: Dict[str, Any], evidence_fn:
             key, found = profile_set.find(nombre, perfiles, lote_id)
             if found is None:
                 record = {"herramienta": name, "consulta_id": HERRAMIENTAS[name][0], "parametros": {"perfil": nombre},
-                          "paquete": None, "paquete_error": f"No hay un perfil llamado «{nombre}» en esta conversación."}
+                          "paquete": None, "paquete_error": f"No hay un perfil llamado «{nombre}» en esta conversación. "
+                                                            f"{profile_set.available(perfiles)}"}
                 return _tool_message(json.dumps({"estado": "error", "motivo": record["paquete_error"]},
                                                 ensure_ascii=False), record, tool_call_id, name)
             session_profile = found
@@ -245,7 +247,9 @@ def _profile_tools(evidence_fn: Callable[..., Dict[str, Any]],
         cleaned = _clean({"nombre": nombre, "basado_en": basado_en, **fields})
         nombre, basado_en = cleaned.pop("nombre", None), cleaned.pop("basado_en", None)
         fields = cleaned
-        nombre = (nombre or "").strip() or f"Perfil {len(perfiles) + 1}"
+        nombre = (nombre or "").strip() or chr(65 + len(perfiles))
+        # Si ya hay uno con ese nombre («C» y «Perfil C»), se actualiza ese en vez de crear un duplicado.
+        nombre = profile_set.find(nombre, perfiles)[0] or nombre
         perfil, errors = profile_set.build(nombre, fields, perfiles, basado_en, lote_id,
                                            domain=domain_fn() if domain_fn else None)
         record = {"herramienta": "fijar_perfil", "consulta_id": None, "gestion": True,
@@ -289,7 +293,9 @@ def _profile_tools(evidence_fn: Callable[..., Dict[str, Any]],
                 "basado_en": {"type": "string", "description": "Nombre del perfil que se copia."}, **campos}})),
         StructuredTool.from_function(
             func=listar_perfiles, name="listar_perfiles",
-            description="Lista los perfiles de la conversación (nombre y campos, sin cifras) y cuál está activo.",
+            description="Lista los perfiles de la conversación y cuál está activo, con sus características (estrategia, "
+                        "segmento, producto, canal, edad y score; sin cifras). Úsala cuando pregunten qué perfiles hay "
+                        "o qué características tiene uno.",
             args_schema=_args_model("listar_perfiles", {"properties": {}})),
         StructuredTool.from_function(
             func=comparar_perfiles, name="comparar_perfiles",
@@ -346,6 +352,9 @@ def _guard_package(texts: List[str], calls: List[Dict[str, Any]], perfiles: Opti
         parametros[str(i)] = call.get("parametros", {})
     fragmentos += [{"fuente": "conversacion", "texto": t} for t in texts if t]
     parametros["perfiles"] = perfiles or {}  # nombres con dígitos («141-150», «P003») no son cifras
+    # Al describir un perfil, el modelo reescribe sus valores («score de 170 a 174», «de 25 a 30 años»):
+    # esos números salen del catálogo, no son cifras de riesgo.
+    fragmentos += [{"fuente": "perfiles", "texto": " ".join(str(v) for v in p.values())} for p in (perfiles or {}).values()]
     return {"consulta_id": "C7", "cifras": cifras, "tablas": tablas, "fragmentos": fragmentos, "parametros": parametros}
 
 
@@ -612,6 +621,10 @@ def _finish(graph, config) -> Dict[str, Any]:
             out["grafica"] = chart_for(main["paquete"])
         elif approved:
             out["respuesta"] = final  # conversación sin herramientas y sin cifras nuevas
+        elif calls and all(c.get("gestion") and not c.get("paquete_error") for c in calls):
+            # Solo se manejaron perfiles y el texto no pasó la barrera: se muestran los perfiles tal cual.
+            out["respuesta"] = profile_set.describe(state.get("perfiles") or {}, state.get("perfil_activo")) or \
+                profile_set.available({})
         elif any(c.get("paquete_error") for c in calls if c.get("gestion")):
             # Falló un manejo de perfiles y el texto del modelo no pasó la barrera: se dice qué falló.
             out["respuesta"] = " ".join(f"No pude {'guardar' if c['herramienta'] == 'fijar_perfil' else 'hacerlo'} "
