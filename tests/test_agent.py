@@ -400,3 +400,17 @@ def test_grafica_abierta_solo_si_se_pide():
     assert out["grafica"] and out["grafica_pedida"] is False
     out = agent.respond("Grafica Costco contra Home Depot", g, thread_id="p21")
     assert out["grafica_pedida"] is True
+
+
+def test_cortesia_no_usa_herramientas():
+    for texto in ["gracias", "¡Muchas gracias!", "ok, perfecto", "hola, ¿qué tal?", "hasta luego", "Buenos días"]:
+        assert agent.is_small_talk(texto), texto
+    for texto in ["gracias, ahora compara A con B", "¿qué es el MOB?", "ok y el riesgo de B?"]:
+        assert not agent.is_small_talk(texto), texto
+
+    class SinHerramientas(ScriptedModel):
+        def bind_tools(self, tools, **kwargs):
+            return ScriptedModel(script=[call("definir_termino", termino="SHAP")], seen=[])  # tentado a llamar una
+    g = agent.build_graph(SinHerramientas(script=[AIMessage("¡De nada!")], seen=[]), checkpointer=InMemorySaver())
+    out = agent.respond("gracias", g, thread_id="p22")
+    assert out["herramientas"] == [] and out["estado"] == "conversacion" and out["respuesta"] == "¡De nada!"
