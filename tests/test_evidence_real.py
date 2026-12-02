@@ -455,13 +455,15 @@ def test_modo_real_c7_llama_a_define_term(tmp_path, monkeypatch):
     terms = pytest.importorskip("src.evidence.terms")
     llamadas = []
 
-    def fake_define_term(termino, config=None, k=3):
-        llamadas.append(termino)
+    def fake_define_term(termino, config=None, k=3, listar=False):
+        llamadas.append((termino, listar))
         return {**MOCKS["evidencia_c7"], "simulado": False}
 
     monkeypatch.setattr(terms, "define_term", fake_define_term)
     paquete = _get_evidence("C7", {"termino": "GCL"}, real_config(tmp_path))
-    assert llamadas == ["GCL"] and validate_evidence(paquete) == []
+    assert validate_evidence(paquete) == []
+    _get_evidence("C7", {"termino": None, "listar": True}, real_config(tmp_path))
+    assert llamadas == [("GCL", False), (None, True)]
 
 
 def test_textos_copiados_coinciden_con_la_fase_3():
