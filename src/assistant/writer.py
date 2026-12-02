@@ -12,7 +12,7 @@ Por qué el paquete va como JSON entre delimitadores:
 """
 
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from src.assistant.llm import LLM
 
@@ -42,11 +42,19 @@ def evidence_for_prompt(paquete: Dict[str, Any]) -> Dict[str, Any]:
     return {k: paquete.get(k) for k in keys if paquete.get(k)}
 
 
-def build_messages(question: str, paquete: Dict[str, Any]) -> List[Dict[str, str]]:
-    """Mensajes del redactor: reglas, pregunta y paquete delimitado."""
+def build_messages(question: str, paquete: Dict[str, Any], previous_question: Optional[str] = None) -> List[Dict[str, str]]:
+    """Mensajes del redactor: reglas, pregunta y paquete delimitado.
+
+    previous_question: si la pregunta es un seguimiento que pide más detalle, la pregunta anterior;
+    se pide entonces un texto más completo con toda la evidencia (las mismas reglas aplican).
+    """
     evidence = json.dumps(evidence_for_prompt(paquete), ensure_ascii=False, indent=1)
+    follow = ""
+    if previous_question:
+        follow = (f"Es un seguimiento: antes preguntó «{previous_question.strip()}» y ahora pide más detalle. "
+                  "Usa toda la evidencia (todas las frases o todos los fragmentos), en 4 a 8 frases.\n\n")
     user = (
-        f"Pregunta del usuario: {question.strip()}\n\n"
+        follow + f"Pregunta del usuario: {question.strip()}\n\n"
         f"<<<EVIDENCIA\n{evidence}\nEVIDENCIA>>>\n\n"
         "Redacta la respuesta apoyándote en 'frases_base' (o en 'fragmentos' si es una definición). "
         "Recuerda: solo cifras del paquete y sin lenguaje causal."
@@ -54,7 +62,7 @@ def build_messages(question: str, paquete: Dict[str, Any]) -> List[Dict[str, str
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-def write(question: str, paquete: Dict[str, Any], llm: LLM) -> str:
+def write(question: str, paquete: Dict[str, Any], llm: LLM, previous_question: Optional[str] = None) -> str:
     """Pide al modelo la redacción. Lanza LLMUnavailable si el modelo no responde."""
-    text = llm(build_messages(question, paquete), None)
+    text = llm(build_messages(question, paquete, previous_question), None)
     return (text or "").strip()

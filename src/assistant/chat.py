@@ -8,7 +8,10 @@ Decisiones sobre los puntos pendientes del contrato (§5), para acordar con Luis
     - Si Ollama no responde al redactar, se muestra la respuesta de plantilla con los datos
       verificados (estado "respondida", barrera.uso_plantilla = true, aprobada = false).
     - Si Ollama no responde al clasificar, se usa el clasificador por reglas.
-    - El chat no guarda historial ni registra el contenido de los lotes.
+    - El chat no guarda historial ni registra el contenido de los lotes (el historial lo guarda la API).
+    - Seguimientos: con el turno anterior (`previous`), «¿puedes darme más detalle?» repite la consulta
+      anterior y redacta con toda la evidencia; «¿y para Liverpool?» la repite con el valor nuevo.
+      Pasan por las mismas barreras (filtro de inyección, evidencia, barrera numérica).
 
 Se puede correr desde la terminal:
     python -m src.assistant.chat "¿Qué significa GCL?"
@@ -46,7 +49,7 @@ def _clean_llm_text(text: str) -> str:
 
 def answer(question: str, perfil: Optional[Dict[str, Any]] = None, lote_id: Optional[str] = None,
            llm: Optional[LLM] = None, evidence_fn: EvidenceFn = get_evidence,
-           use_llm_writer: bool = True) -> Dict[str, Any]:
+           use_llm_writer: bool = True, previous: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Responde una pregunta con el formato de docs/contratos/chat.md.
 
     Parámetros:
@@ -57,12 +60,14 @@ def answer(question: str, perfil: Optional[Dict[str, Any]] = None, lote_id: Opti
             responde con plantilla.
         evidence_fn: función de evidencia (por defecto src.evidence.get_evidence).
         use_llm_writer: si es False, no redacta con el modelo (responde con plantilla).
+        previous: turno anterior {"pregunta", "consulta_id", "parametros"} para resolver seguimientos.
 
     Devuelve:
         Diccionario con los campos del contrato de chat.
     """
     out = _base_response()
-    intent: Intent = classify(question, llm=llm, session_profile=perfil, session_batch=lote_id)
+    intent: Intent = classify(question, llm=llm, session_profile=perfil, session_batch=lote_id, previous=previous)
+    previous_question = (previous or {}).get("pregunta") if intent.detalle else None
 
     # ===== No soportada =====
     if intent.consulta_id is None:
@@ -104,17 +109,17 @@ def answer(question: str, perfil: Optional[Dict[str, Any]] = None, lote_id: Opti
     listing = paquete["consulta_id"] == "C7" and bool(paquete["parametros"].get("listar"))
     if llm is not None and use_llm_writer and not listing:
         try:
-            draft = _clean_llm_text(writer.write(question, paquete, llm))
+            draft = _clean_llm_text(writer.write(question, paquete, llm, previous_question))
         except LLMUnavailable:
             out["motivo"] = "El modelo de lenguaje no respondió a tiempo; se muestra la respuesta de plantilla."
     if draft:
         result = guard.check(draft, paquete)
         out["barrera"] = {"aprobada": result.aprobada, "cifras_sin_respaldo": result.cifras_sin_respaldo,
                           "uso_plantilla": not result.aprobada}
-        out["respuesta"] = draft if result.aprobada else templates.verified_answer(paquete)
+        out["respuesta"] = draft if result.aprobada else templates.verified_answer(paquete, intent.detalle)
     else:
         out["barrera"] = {"aprobada": False, "cifras_sin_respaldo": [], "uso_plantilla": True}
-        out["respuesta"] = templates.verified_answer(paquete)
+        out["respuesta"] = templates.verified_answer(paquete, intent.detalle)
 
     # ===== Herramienta de gráficas (cifras solo del paquete) =====
     out["grafica"] = chart_for(paquete)

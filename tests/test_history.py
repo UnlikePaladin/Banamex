@@ -93,3 +93,16 @@ def test_historial_no_guarda_filas_del_lote(store):
     r = c.post("/chat", json={"pregunta": "Resume los resultados del lote", "lote_id": lote["lote_id"]}).json()
     raw = json.dumps(c.get(f"/conversaciones/{r['conversacion_id']}").json(), ensure_ascii=False)
     assert lote["lote_id"] in raw and "PERFIL_SECRETO" not in raw
+
+
+def test_last_turn_y_seguimiento_por_la_api(tmp_path):
+    from fastapi.testclient import TestClient
+    from api.main import create_app
+    from src.history.store import HistoryStore
+    store = HistoryStore(f"sqlite:///{tmp_path / 'h.db'}")
+    conv = store.create()["id"]
+    assert store.last_turn(conv) is None
+    store.add_turn(conv, "Explícame Over30", _answer(consulta_id="C7") | {"parametros": {"termino": "Over30"}})
+    store.add_turn(conv, "hola", _answer(estado="no_soportada", consulta_id=None))
+    assert store.last_turn(conv) == {"pregunta": "Explícame Over30", "consulta_id": "C7",
+                                     "parametros": {"termino": "Over30"}}

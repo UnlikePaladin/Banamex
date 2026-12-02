@@ -14,7 +14,7 @@ from src.assistant.intent import EJEMPLOS
 NOTA_SIMULADO = "Aviso: esta respuesta usa datos simulados de ejemplo, no resultados reales."
 
 
-def verified_answer(paquete: Dict[str, Any]) -> str:
+def verified_answer(paquete: Dict[str, Any], detalle: bool = False) -> str:
     """Respuesta con los datos verificados del paquete.
 
     Qué usa: frases_base (generadas por plantilla en la evidencia); en C7, los fragmentos
@@ -24,6 +24,10 @@ def verified_answer(paquete: Dict[str, Any]) -> str:
         items = "\n".join(f"- **{f['titulo']}**: {f['texto']}" for f in paquete["fragmentos"])
         return (f"El glosario tiene {len(paquete['fragmentos'])} temas. Pregunta por cualquiera para ver su "
                 f"definición completa:\n\n{items}")
+    if paquete.get("consulta_id") == "C7" and paquete.get("fragmentos") and detalle:
+        # Más detalle: todos los fragmentos recuperados, cada uno con su título y su fuente.
+        return "\n\n".join((f"**{f['titulo']}.** " if f.get("titulo") else "") + f["texto"] + f" (Fuente: {f['fuente']}.)"
+                           for f in paquete["fragmentos"])
     if paquete.get("consulta_id") == "C7" and paquete.get("fragmentos"):
         first = paquete["fragmentos"][0]
         title = first.get("titulo")
