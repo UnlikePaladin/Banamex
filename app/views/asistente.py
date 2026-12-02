@@ -19,7 +19,7 @@ from app.ui import card, chart_from_spec, get_client, page_header, profile_title
 
 page_header("Asistente", "Cifras verificadas en español, con gráficas hechas con los mismos datos.", compact=True)
 # Esta página usa todo el ancho y el alto de la ventana: la conversación llena la pantalla.
-st.markdown("""<style>
+st.html("""<style>
   .block-container { max-width: 1680px; padding-bottom: 0.5rem; }
   /* Streamlit fija el alto en el contenedor y en su envoltura (también como flex-basis): se cambian por
      uno que depende del alto de la ventana. */
@@ -30,7 +30,7 @@ st.markdown("""<style>
       height: var(--alto-lista) !important; flex: 0 0 var(--alto-lista) !important; }
   .st-key-mensajes [data-testid="stChatMessage"] p, .st-key-mensajes [data-testid="stChatMessage"] li { font-size: 1.04rem; }
   .pie { margin-top: 0.8rem; }
-</style>""", unsafe_allow_html=True)
+</style>""")
 client = get_client()
 st.session_state.setdefault("conversacion_id", None)
 
