@@ -68,6 +68,9 @@ CSS = """
   [data-testid="stMetricLabel"] p { font-size: 0.88rem; color: var(--muted); }
   [data-testid="stExpander"] details { background: #FFFFFF; border-color: var(--line); border-radius: 8px; }
   .stTabs [data-baseweb="tab-highlight"] { background: var(--aqua-fuerte); }
+  .stButton button[kind="primary"]:hover, [data-testid="stChatInputSubmitButton"]:hover {
+      background: var(--petroleo-2) !important; border-color: var(--petroleo-2) !important; color: #FFFFFF !important; }
+  .stButton button[kind="primary"]:hover p { color: #FFFFFF !important; }
   .stButton button[kind="secondary"], [data-testid="stPageLink"] a { border-color: var(--line); }
   .stButton button[kind="secondary"]:hover { border-color: var(--aqua-fuerte); color: var(--petroleo); background: #F5FBFC; }
   [data-testid="stPageLink"] a { background: var(--hielo); border-radius: 6px; padding: 0.15rem 0.6rem; }
@@ -88,10 +91,19 @@ CSS = """
   .st-key-historial button p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .st-key-historial .stButton, .st-key-historial .stButton button { width:100%; }
   .st-key-historial button > div, .st-key-historial button [data-testid="stMarkdownContainer"] { justify-content:flex-start; text-align:left; width:100%; }
-  .st-key-historial button[kind="tertiary"]:hover { background: var(--hielo); }
-  .st-key-historial .stButton button[kind="primary"] { background: var(--petroleo); color: #FFFFFF; border: 0;
-                                                        box-shadow: inset 4px 0 0 var(--aqua); }
-  .st-key-historial .stButton button[kind="primary"] p { font-weight:650; color: #FFFFFF; }
+  /* Conversación: sin seleccionar, transparente; al pasar el cursor, hielo. Seleccionada: hielo con barra aqua
+     (distinta del botón «Nueva conversación», que es la acción principal en petróleo). */
+  .st-key-historial .stButton button[kind="tertiary"] { color: var(--ink); border: 1px solid transparent; }
+  .st-key-historial .stButton button[kind="tertiary"]:hover { background: #EEF6F8; color: var(--petroleo);
+                                                              border-color: var(--line); }
+  .st-key-historial .stButton button[kind="primary"],
+  .st-key-historial .stButton button[kind="primary"]:hover,
+  .st-key-historial .stButton button[kind="primary"]:focus,
+  .st-key-historial .stButton button[kind="primary"]:active {
+      background: var(--hielo) !important; color: var(--petroleo) !important; border: 1px solid #A9D9E2 !important;
+      box-shadow: inset 4px 0 0 var(--aqua-fuerte) !important; }
+  .st-key-historial .stButton button[kind="primary"]:hover { background: #CFE8EE !important; }
+  .st-key-historial .stButton button[kind="primary"] p { font-weight: 650; color: var(--petroleo) !important; }
   .st-key-mensajes { background: var(--niebla); border-color: var(--line) !important; }
   .st-key-mensajes [data-testid="stChatMessage"] { background:#FFFFFF; border:1px solid var(--line); border-radius:12px;
                                                     padding:0.75rem 0.95rem; box-shadow: 0 1px 2px rgba(0,52,73,.05); }
@@ -104,12 +116,18 @@ CSS = """
   .chips-perfiles { display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; font-size:0.9rem; }
   .chips-titulo { color: var(--muted); margin-right: 0.2rem; }
   .chips-vacio { color: var(--muted); font-style: italic; }
-  /* Etiquetas de perfiles (st.pills): el perfil activo en petróleo, como la conversación abierta. */
-  [data-testid="stButtonGroup"] button[data-variant="pills"] { background: var(--hielo); border-color: #BFE3EA;
-                                                               color: var(--petroleo); font-weight: 600; }
-  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"] {
-      background: var(--petroleo); border-color: var(--petroleo); color: #FFFFFF; box-shadow: inset 0 -3px 0 var(--aqua); }
-  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"] p { color: #FFFFFF; }
+  /* Etiquetas de perfiles (st.pills): sin elegir, blancas con borde; elegida, hielo con borde aqua y texto en
+     negritas (mismo lenguaje que la conversación seleccionada). Cada estado define su hover. */
+  [data-testid="stButtonGroup"] button[data-variant="pills"] { background: #FFFFFF; border: 1px solid var(--line);
+                                                               color: var(--ink); min-width: 2.6rem; }
+  [data-testid="stButtonGroup"] button[data-variant="pills"]:hover { background: #EEF6F8; border-color: var(--aqua-fuerte);
+                                                                     color: var(--petroleo); }
+  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"],
+  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"]:hover {
+      background: var(--hielo); border: 2px solid var(--aqua-fuerte); color: var(--petroleo); }
+  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"]:hover { background: #CFE8EE; }
+  [data-testid="stButtonGroup"] button[data-variant="pills"] p { color: inherit; }
+  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"] p { font-weight: 700; }
   .chip-perfil { background: var(--hielo); color: var(--petroleo); border: 1px solid #BFE3EA; border-radius: 999px;
                  padding: 0.12rem 0.7rem; font-weight: 600; }
   .chip-activo { background: var(--petroleo); color: #FFFFFF; border-color: var(--petroleo); }
