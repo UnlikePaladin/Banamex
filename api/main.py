@@ -17,6 +17,7 @@ Cómo correrla (desde la raíz del repo):
 """
 
 import logging
+from pathlib import Path
 import math
 import time
 from typing import Any, Dict, List, Optional
