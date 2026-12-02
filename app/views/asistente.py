@@ -9,20 +9,21 @@ Cada pregunta se guarda en la conversación abierta; sin una abierta, la API cre
 primera pregunta como título.
 """
 
+import html
 from datetime import datetime
 
 import streamlit as st
 
 from app.client import ApiError
-from app.ui import chart_from_spec, get_client, page_header, profile_title
+from app.ui import card, chart_from_spec, get_client, page_header, profile_title
 
 page_header("Asistente", "Cifras verificadas en español, con gráficas hechas con los mismos datos.", compact=True)
 # Esta página usa todo el ancho y el alto de la ventana: la conversación llena la pantalla.
 st.markdown("""<style>
-  .block-container { max-width: 1680px; padding-top: 4.4rem; padding-bottom: 0.5rem; }
+  .block-container { max-width: 1680px; padding-bottom: 0.5rem; }
   /* Streamlit fija el alto en el contenedor y en su envoltura (también como flex-basis): se cambian por
      uno que depende del alto de la ventana. */
-  :root { --alto-mensajes: max(380px, calc(100vh - 370px)); --alto-lista: calc(var(--alto-mensajes) - 10px); }
+  :root { --alto-mensajes: max(380px, calc(100vh - 400px)); --alto-lista: calc(var(--alto-mensajes) - 10px); }
   [data-testid="stLayoutWrapper"]:has(> .st-key-mensajes), .st-key-mensajes {
       height: var(--alto-mensajes) !important; flex: 0 0 var(--alto-mensajes) !important; }
   [data-testid="stLayoutWrapper"]:has(> .st-key-historial), .st-key-historial {
@@ -83,6 +84,11 @@ def suggestions(columns: int) -> None:
             col.button(q, key=f"ej_{q}", use_container_width=True, on_click=ask, args=(q,))
 
 
+def user_bubble(text: str) -> None:
+    """Pregunta del usuario; la clase pregunta-usuario le da su burbuja (app/ui.py)."""
+    st.markdown(f"<div class='pregunta-usuario'>{html.escape(text)}</div>", unsafe_allow_html=True)
+
+
 def show_answer(r: dict, key: str) -> None:
     st.caption(ESTADO.get(r["estado"], r["estado"]))
     st.write(r["respuesta"])
@@ -115,7 +121,7 @@ current = next((c for c in conversations if c["id"] == current_id), None)
 col_list, col_chat = st.columns([1, 4], gap="medium")
 
 # ===== Columna izquierda: conversaciones guardadas =====
-with col_list, st.container(border=True, key="panel_conversaciones"):
+with col_list, card("panel_conversaciones"):
     st.markdown("**Conversaciones**")
     st.button("Nueva conversación", icon=":material/add_comment:", type="primary", use_container_width=True,
               on_click=new_conversation, key="nueva_conversacion")
@@ -135,7 +141,7 @@ with col_list, st.container(border=True, key="panel_conversaciones"):
     st.caption(":material/lock: Se guardan en esta computadora, sin las filas de los lotes.")
 
 # ===== Columna derecha: la conversación abierta =====
-with col_chat, st.container(border=True, key="panel_chat"):
+with col_chat, card("panel_chat"):
     head, ideas, menu = st.columns([6, 1.3, 0.5], vertical_alignment="center", gap="small")
     head.markdown(f"**{current['titulo'] if current else 'Nueva conversación'}**")
     if st.session_state["chat"]:
@@ -166,7 +172,7 @@ with col_chat, st.container(border=True, key="panel_chat"):
             suggestions(3)
         for i, (q, r) in enumerate(st.session_state["chat"], start=1):
             with st.chat_message("user", avatar=":material/person:"):
-                st.write(q)
+                user_bubble(q)
             with st.chat_message("assistant", avatar=":material/smart_toy:"):
                 show_answer(r, key=f"chat{i}")
 
@@ -177,7 +183,7 @@ if question:
     # La pregunta se ve de inmediato en la conversación mientras llega la respuesta.
     with messages:
         with st.chat_message("user", avatar=":material/person:"):
-            st.write(question)
+            user_bubble(question)
         with st.chat_message("assistant", avatar=":material/smart_toy:"), st.spinner("Buscando la evidencia y redactando…"):
             try:
                 reply = client.chat(question, perfil, lote, current_id)

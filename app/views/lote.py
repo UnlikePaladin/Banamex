@@ -6,7 +6,7 @@ import streamlit as st
 from app import charts
 from app.client import ApiError
 from app.glossary import CONFIANZA_COLOR, GLOSARIO, RIESGO_COLOR
-from app.ui import get_client, page_header, plotly_figures, profile_result, show_findings, thresholds
+from app.ui import card, get_client, page_header, plotly_figures, profile_result, show_findings, thresholds
 from src.data import profiles
 from src.evidence.batches import RESULT_COLUMNS
 
@@ -16,7 +16,7 @@ page_header("Evaluar un lote de perfiles",
             ["Descarga la plantilla y llénala", "Súbela (CSV UTF-8, hasta 50 MB)", "Revisa y exporta"])
 client = get_client()
 
-with st.container(border=True):
+with card("lote_1"):
     up, actions = st.columns([3, 2], gap="large")
     uploaded = up.file_uploader("Archivo de perfiles (CSV)", type=["csv"],
                                 help="Una fila por perfil. Obligatorias: estrategia, segmento_estrategia, producto, "
@@ -150,5 +150,5 @@ with tab_detalle:
     selected = st.selectbox("Perfil", list(labels), format_func=labels.get)
     row = df[df["id_perfil"] == selected].iloc[0].to_dict()
     st.session_state["perfil"] = {k: row[k] for k in profiles.PERFIL_CLAVES}
-    with st.container(border=True):
+    with card("lote_2"):
         profile_result(row, key="lote")

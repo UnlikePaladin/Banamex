@@ -3,7 +3,7 @@
 import streamlit as st
 
 from app.client import ApiError
-from app.ui import get_client, page_header, profile_result, show_findings
+from app.ui import card, get_client, page_header, profile_result, show_findings
 from src.data import profiles
 
 page_header("Evaluar un perfil",
@@ -33,7 +33,7 @@ except ApiError as exc:
 
 tab_form, tab_csv = st.tabs([":material/tune: Formulario", ":material/upload_file: Subir un CSV"])
 
-with tab_form, st.container(border=True):
+with tab_form, card("perfil_1"):
     c1, c2, c3 = st.columns(3)
     estrategias = [s for s in profiles.ESTRATEGIAS]
     estrategia = c1.selectbox("Estrategia de adquisición", estrategias,
@@ -72,7 +72,7 @@ with tab_form, st.container(border=True):
                            help="Mes y año de apertura de las cuentas. Se usa para la estacionalidad; «Sin indicar» promedia los 12 meses.")
     calcular = st.button("Calcular", type="primary")
 
-with tab_csv, st.container(border=True):
+with tab_csv, card("perfil_2"):
     st.markdown("Sube un CSV con **una fila por perfil** (las mismas columnas que la plantilla). Si trae varios, "
                 "eliges cuál ver; el lote completo también queda en «Evaluar un lote» y para el asistente.")
     u1, u2 = st.columns([3, 1], gap="large")
@@ -131,7 +131,7 @@ if calcular:
 
 result = st.session_state.get("perfil_resultado")
 if result:
-    with st.container(border=True):
+    with card("perfil_3"):
         profile_result(result, key="perfil")
     st.markdown("**¿Quieres saber más de este perfil?**")
     b1, b2, b3 = st.columns(3)

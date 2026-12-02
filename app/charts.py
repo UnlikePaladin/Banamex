@@ -3,7 +3,7 @@
 Reglas de diseño (iguales en toda la app):
     - Cada gráfica responde una pregunta, que es su título.
     - Las tasas se leen como "de cada 100 cuentas": 0.097 -> 9.7 de cada 100.
-    - Colores con significado fijo: riesgo de verde a rojo; r.Reca champ azul y DARIA 1.6 violeta.
+    - Colores con significado fijo: riesgo de verde a rojo; r.Reca champ petróleo y DARIA 1.6 aqua (colores de la marca).
     - El color nunca es la única señal: siempre va con texto.
 """
 
@@ -12,14 +12,14 @@ from typing import Any, Dict, List
 import pandas as pd
 import plotly.graph_objects as go
 
-INK = "#1D2633"
-MUTED = "#5E6A78"
-GRID = "#E3E6EA"
+INK = "#0F2733"
+MUTED = "#4F6875"
+GRID = "#DCE8EC"
 PAPER = "#FFFFFF"
-ACCENT = "#0F5C6E"
+ACCENT = "#003449"  # petróleo de la marca
 NIVELES = ["Bajo", "Medio", "Alto", "Crítico"]
 RIESGO = {"Bajo": "#2E7D5B", "Medio": "#C49A1C", "Alto": "#D2691E", "Crítico": "#B3261E"}
-ESTRATEGIA = {"r.Reca champ": "#2F5DA8", "DARIA 1.6": "#8B4BB8"}
+ESTRATEGIA = {"r.Reca champ": "#003449", "DARIA 1.6": "#1C97AD"}  # petróleo y aqua de la marca
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
 
 # Etiquetas legibles de las variables del modelo (claves del contrato).

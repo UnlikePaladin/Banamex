@@ -3,15 +3,15 @@
 import streamlit as st
 
 from app import charts
-from app.ui import system_status, get_client, thresholds
+from app.ui import card, system_status, get_client, thresholds
 
 status = system_status(get_client())
-st.markdown("<div class='inicio-titulo'>Cuánto crédito y cuánto riesgo implica un perfil de tarjeta</div>",
-            unsafe_allow_html=True)
+# Portada: la banda de marca con la pregunta que responde la herramienta.
 st.markdown(
-    "<p class='proposito'>Para un perfil de adquisición (estrategia, segmento, producto, canal, edad y score), la "
-    "herramienta estima la línea de crédito, el riesgo de atraso a 6 meses y qué estrategia rinde mejor, y explica "
-    "por qué. Es apoyo al análisis: no aprueba ni rechaza créditos.</p>", unsafe_allow_html=True)
+    "<div class='banda banda-inicio'><div class='banda-titulo'>Cuánto crédito y cuánto riesgo implica un perfil de "
+    "tarjeta</div><p class='banda-texto'>Para un perfil de adquisición (estrategia, segmento, producto, canal, edad y "
+    "score), la herramienta estima la línea de crédito, el riesgo de atraso a 6 meses y qué estrategia rinde mejor, y "
+    "explica por qué. Es apoyo al análisis: no aprueba ni rechaza créditos.</p></div>", unsafe_allow_html=True)
 if status.get("simulado"):
     st.warning("Datos simulados: las cifras son de ejemplo.", icon=":material/science:")
 
@@ -28,7 +28,7 @@ opciones = [
      "gráficas.", ":material/forum:"),
 ]
 for i, (page, title, text, icon) in enumerate(opciones):
-    with cols[i % 2].container(border=True):
+    with card(f"inicio_{i}", cols[i % 2]):
         st.markdown(f"**{title}**")
         st.write(text)
         st.page_link(page, label=f"Ir a {title.lower()}", icon=icon)

@@ -18,49 +18,93 @@ from src.data import profiles
 
 CSS = """
 <style>
-  :root { --ink:#1D2633; --muted:#5E6A78; --line:#E1E4E8; --paper:#F7F8F6; --accent:#0F5C6E; }
-  .stApp { background: var(--paper); }
-  header[data-testid="stHeader"] { background: #FFFFFF; border-bottom: 1px solid var(--line); }
-  .block-container { padding-top: 4.2rem; max-width: 1120px; }
-  h1, h2, h3, h4 { color: var(--ink); letter-spacing: -0.01em; }
-  h1 { font-size: 1.7rem; font-weight: 700; margin-bottom: 0.1rem; }
+  /* Marca Banamex: petróleo (fondo de marca y texto fuerte), aqua (acento), hielo (superficies teñidas). */
+  :root { --petroleo:#003449; --petroleo-2:#0B4A63; --aqua:#85D4E1; --aqua-fuerte:#1C97AD; --hielo:#DCEFF3;
+          --niebla:#EEF4F6; --ink:#0F2733; --muted:#4F6875; --line:#D3E3E8; --accent:#003449;
+          --sombra: 0 1px 2px rgba(0,52,73,.06), 0 6px 20px rgba(0,52,73,.07); }
+  .stApp { background: var(--niebla); }
+
+  /* Barra de navegación: petróleo, la página activa en aqua. */
+  header[data-testid="stHeader"] { background: var(--petroleo); border-bottom: 0; }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"] { border-radius: 6px; }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"] p { color: #CFE7EE; }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"] [data-testid="stIconMaterial"] { color: var(--aqua) !important; }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"]:hover { background: rgba(133,212,225,.14); }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"][aria-current="page"] { background: var(--aqua); }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"][aria-current="page"] p { color: var(--petroleo); font-weight: 650; }
+  header[data-testid="stHeader"] [data-testid="stTopNavLink"][aria-current="page"] [data-testid="stIconMaterial"] { color: var(--petroleo) !important; }
+  header[data-testid="stHeader"] [data-testid="stToolbarActions"] *, header[data-testid="stHeader"] button { color: #CFE7EE; }
+
+  .block-container { padding-top: 3.75rem; max-width: 1160px; }
+  h1, h2, h3, h4 { color: var(--petroleo); letter-spacing: -0.015em; }
+  h4 { font-weight: 700; }
   .stButton button p { white-space: normal; line-height: 1.25; }
-  .pie { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--line); margin-top: 2.5rem;
-         padding-top: 0.8rem; }
-  [data-testid="stSidebar"] { background: #FFFFFF; border-right: 1px solid var(--line); }
-  [data-testid="stMetricValue"] { font-size: 1.55rem; font-weight: 650; color: var(--ink); }
-  [data-testid="stMetricLabel"] p { font-size: 0.88rem; color: var(--muted); }
-  [data-testid="stVerticalBlockBorderWrapper"] > div { background: #FFFFFF; }
-  .proposito { color: var(--muted); font-size: 1.02rem; margin: 0.2rem 0 0.8rem 0; max-width: 72ch; }
+
+  /* Banda de cada página: continúa la barra de navegación, a todo lo ancho, con el título en hielo. */
+  .banda { background: var(--petroleo); margin: -1rem calc(50% - 50vw) 1.4rem; padding: 1.6rem calc(50vw - 50%) 1.5rem;
+           border-bottom: 4px solid var(--aqua); }
+  .banda-titulo { color: var(--hielo); font-size: 2.35rem; font-weight: 700; letter-spacing: -0.025em; line-height: 1.1; }
+  .banda-texto { color: #A9D4DE; font-size: 1.05rem; margin: 0.45rem 0 0 0; max-width: 70ch; }
+  .banda .pasos { margin: 1rem 0 0 0; color: #E6F4F7; }
+  .banda .pasos span b { background: var(--aqua); color: var(--petroleo); border-radius: 999px; display: inline-block;
+                         width: 1.45rem; height: 1.45rem; line-height: 1.45rem; text-align: center; margin-right: 0.45rem; }
+  .banda-compacta { padding-top: 0.9rem; padding-bottom: 0.85rem; display: flex; align-items: baseline; gap: 1rem;
+                    flex-wrap: wrap; border-bottom-width: 3px; margin-bottom: 1rem; }
+  .banda-compacta .banda-titulo { font-size: 1.55rem; }
+  .banda-compacta .banda-texto { margin: 0; font-size: 0.98rem; }
+  .banda-inicio { padding-top: 3rem; padding-bottom: 2.6rem; }
+  .banda-inicio .banda-titulo { font-size: 3.1rem; max-width: 22ch; line-height: 1.05; }
+  .banda-inicio .banda-texto { font-size: 1.12rem; margin-top: 0.9rem; }
+
   .pasos { display:flex; gap:1.6rem; flex-wrap:wrap; margin: 0 0 1.2rem 0; color: var(--ink); font-size: 0.95rem; }
   .pasos span b { color: var(--accent); margin-right: 0.35rem; }
-  .estrategia { background:#FFFFFF; padding:0.9rem 1.1rem; border:1px solid var(--line); border-radius:6px; }
+  .proposito { color: var(--muted); font-size: 1.02rem; margin: 0.2rem 0 0.8rem 0; max-width: 72ch; }
+
+  /* Tarjetas (app.ui.card): blancas, con sombra suave en tono petróleo. */
+  [class*="st-key-card_"] { background: #FFFFFF; border-color: var(--line) !important; border-radius: 10px !important;
+                            box-shadow: var(--sombra); }
+  [data-testid="stSidebar"] { background: #FFFFFF; border-right: 1px solid var(--line); }
+  [data-testid="stMetricValue"] { font-size: 1.6rem; font-weight: 700; color: var(--petroleo); }
+  [data-testid="stMetricLabel"] p { font-size: 0.88rem; color: var(--muted); }
+  [data-testid="stExpander"] details { background: #FFFFFF; border-color: var(--line); border-radius: 8px; }
+  .stTabs [data-baseweb="tab-highlight"] { background: var(--aqua-fuerte); }
+  .stButton button[kind="secondary"], [data-testid="stPageLink"] a { border-color: var(--line); }
+  .stButton button[kind="secondary"]:hover { border-color: var(--aqua-fuerte); color: var(--petroleo); background: #F5FBFC; }
+  [data-testid="stPageLink"] a { background: var(--hielo); border-radius: 6px; padding: 0.15rem 0.6rem; }
+  [data-testid="stPageLink"] a p { color: var(--petroleo); font-weight: 600; }
+
+  .pie { color: var(--muted); font-size: 0.82rem; border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 0.8rem; }
+  .estrategia { background:#FFFFFF; padding:0.9rem 1.1rem; border:1px solid var(--line); border-radius:10px; box-shadow: var(--sombra); }
   .estrategia-nombre { font-weight:650; }
-  .estrategia-cifra { font-size:2.4rem; font-weight:700; line-height:1.1; color:var(--ink); }
+  .estrategia-cifra { font-size:2.4rem; font-weight:700; line-height:1.1; color:var(--petroleo); }
   .estrategia-pie { color:var(--muted); font-size:0.86rem; }
-  .contexto { background:#FFFFFF; border:1px solid var(--line); border-left:4px solid var(--accent);
-              padding:0.55rem 0.9rem; border-radius:4px; font-size:0.93rem; margin-bottom:0.8rem; }
+  .contexto { background:#FFFFFF; border:1px solid var(--line); border-left:4px solid var(--aqua-fuerte);
+              padding:0.55rem 0.9rem; border-radius:6px; font-size:0.93rem; margin-bottom:0.8rem; }
   .nivel-etiqueta { color: var(--muted); font-size: 0.88rem; margin-bottom: 0.25rem; }
   .nivel { display:inline-block; padding: 0.22rem 0.75rem; border-radius: 999px; font-weight: 650; font-size: 1.05rem; }
-  .inicio-titulo { font-size: 2.3rem; font-weight: 750; line-height: 1.15; color: var(--ink); max-width: 26ch;
-                   margin: 0.6rem 0 0.6rem 0; }
+
   /* Asistente: lista de conversaciones y panel de chat */
-  .st-key-historial button { justify-content:flex-start; text-align:left; border-radius:6px; padding:0.35rem 0.6rem; }
+  .st-key-historial button { justify-content:flex-start; text-align:left; border-radius:6px; padding:0.4rem 0.65rem; }
   .st-key-historial button p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .st-key-historial .stButton, .st-key-historial .stButton button { width:100%; }
   .st-key-historial button > div, .st-key-historial button [data-testid="stMarkdownContainer"] { justify-content:flex-start; text-align:left; width:100%; }
-  .st-key-historial button[kind="tertiary"]:hover { background:#EEF3F4; }
-  .st-key-historial .stButton button[kind="primary"] { background:#E3EEF0; color:var(--accent); border:1px solid #C5DCE0; }
-  .st-key-historial .stButton button[kind="primary"] p { font-weight:650; }
-  .st-key-mensajes { background:var(--paper); }
-  .st-key-mensajes [data-testid="stChatMessage"] { background:#FFFFFF; border:1px solid var(--line); border-radius:8px;
-                                                    padding:0.7rem 0.9rem; }
-  .cabecera-compacta { display:flex; align-items:baseline; gap:1rem; flex-wrap:wrap; margin:0 0 0.6rem 0; }
-  .cabecera-compacta .titulo { font-size:1.45rem; font-weight:700; color:var(--ink); }
-  .cabecera-compacta .proposito-corto { color:var(--muted); font-size:0.95rem; }
-  .chat-vacio { text-align:center; color:var(--muted); margin:1.2rem 0 1.4rem 0; font-size:0.98rem; }
-  .chat-vacio b { color:var(--ink); font-size:1.15rem; }
-  .st-key-panel_chat [data-testid="stChatInput"] { border:1px solid var(--accent); border-radius:8px; }
+  .st-key-historial button[kind="tertiary"]:hover { background: var(--hielo); }
+  .st-key-historial .stButton button[kind="primary"] { background: var(--petroleo); color: #FFFFFF; border: 0;
+                                                        box-shadow: inset 4px 0 0 var(--aqua); }
+  .st-key-historial .stButton button[kind="primary"] p { font-weight:650; color: #FFFFFF; }
+  .st-key-mensajes { background: var(--niebla); border-color: var(--line) !important; }
+  .st-key-mensajes [data-testid="stChatMessage"] { background:#FFFFFF; border:1px solid var(--line); border-radius:12px;
+                                                    padding:0.75rem 0.95rem; box-shadow: 0 1px 2px rgba(0,52,73,.05); }
+  /* Preguntas del usuario: burbuja hielo alineada a la derecha. */
+  .st-key-mensajes .stChatMessage:has(.pregunta-usuario) { background: var(--hielo); border-color: #BFE3EA;
+                                                            margin-left: auto; width: fit-content; max-width: 80%; }
+  .pregunta-usuario { padding-top: 0.15rem; font-size: 1.04rem; color: var(--ink); }
+  .st-key-mensajes [data-testid="stChatMessageAvatarCustom"] { background: var(--petroleo); color: var(--aqua); border-radius: 8px; }
+  .st-key-mensajes [data-testid="stChatMessageAvatarCustom"] [data-testid="stIconMaterial"] { color: var(--aqua) !important; }
+  .chat-vacio { text-align:center; color:var(--muted); margin:1.4rem 0 1.4rem 0; font-size:1rem; }
+  .chat-vacio b { color:var(--petroleo); font-size:1.3rem; display:block; margin-bottom:0.2rem; }
+  .st-key-card_panel_chat [data-testid="stChatInput"] { border:2px solid var(--petroleo); border-radius:10px; background:#FFFFFF; }
+  .st-key-card_panel_chat [data-testid="stChatInputSubmitButton"] { background: var(--petroleo); color: var(--aqua); }
 </style>
 """
 
@@ -90,21 +134,23 @@ def thresholds() -> Dict[str, float]:
     return system_status(get_client()).get("umbrales_riesgo") or {}
 
 
-# ===== Cabeceras y textos =====
+# ===== Cabeceras, tarjetas y textos =====
+def card(key: str, parent: Any = None):
+    """Contenedor con borde, fondo blanco y sombra de marca (el CSS lo reconoce por la clave card_*)."""
+    return (parent or st).container(border=True, key=f"card_{key}")
+
+
 def page_header(title: str, purpose: str, steps: Optional[List[str]] = None, compact: bool = False) -> None:
     """Título, para qué sirve la página y, si hay, los pasos en una línea.
 
     compact: título y propósito en una sola línea pequeña (páginas que necesitan el alto, como el asistente).
     """
-    if compact:
-        st.markdown(f"<div class='cabecera-compacta'><span class='titulo'>{title}</span>"
-                    f"<span class='proposito-corto'>{purpose}</span></div>", unsafe_allow_html=True)
-    else:
-        st.title(title)
-        st.markdown(f"<p class='proposito'>{purpose}</p>", unsafe_allow_html=True)
+    steps_html = ""
     if steps:
         items = "".join(f"<span><b>{i}</b>{s}</span>" for i, s in enumerate(steps, start=1))
-        st.markdown(f"<div class='pasos'>{items}</div>", unsafe_allow_html=True)
+        steps_html = f"<div class='pasos'>{items}</div>"
+    st.markdown(f"<div class='banda{' banda-compacta' if compact else ''}'><div class='banda-titulo'>{title}</div>"
+                f"<p class='banda-texto'>{purpose}</p>{steps_html}</div>", unsafe_allow_html=True)
     status = system_status(get_client())
     if status.get("simulado"):
         st.warning("Datos simulados: las cifras son de ejemplo y no describen resultados reales.", icon=":material/science:")

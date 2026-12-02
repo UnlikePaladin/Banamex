@@ -35,6 +35,7 @@ def footer() -> None:
 
 st.set_page_config(page_title="Riesgo de tarjetas", page_icon=":material/credit_card:", layout="wide")
 st.markdown(CSS, unsafe_allow_html=True)
+st.logo(str(Path(__file__).parent / "assets" / "marca.svg"), size="large")
 init_state()
 # Enlaces directos (sin menús desplegables): un clic lleva a cada página.
 pages = [
