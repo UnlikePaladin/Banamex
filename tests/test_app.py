@@ -87,3 +87,23 @@ def test_historial_de_conversaciones():
     next(b for b in at.button if b.key == f"borrar_{conv}").click().run()
     assert not at.exception and at.session_state["conversacion_id"] is None
     assert f"conv_{conv}" not in [b.key for b in at.button]
+
+
+def test_pregunta_interrumpida_se_recupera_del_historial():
+    at = _app("views/asistente.py")
+    _button(at, "¿Qué significa GCL?").click().run()
+    conv = at.session_state["conversacion_id"]
+    # Como si la espera se hubiera cortado: la API ya guardó el turno, la página no lo vio.
+    at.session_state["chat"] = []
+    at.session_state["en_curso"] = {"q": "¿Qué significa GCL?", "estado": "enviando"}
+    at.run()
+    assert not at.exception and "en_curso" not in at.session_state
+    assert at.session_state["conversacion_id"] == conv and len(at.session_state["chat"]) == 1
+
+
+def test_mientras_espera_los_controles_estan_desactivados():
+    at = _app("views/asistente.py")
+    at.session_state["en_curso"] = {"q": "hola", "estado": "pendiente"}
+    at.run()
+    # Al terminar esa pasada ya llegó la respuesta (modelo falso): todo vuelve a activarse.
+    assert "en_curso" not in at.session_state and at.session_state["chat"][-1][0] == "hola"

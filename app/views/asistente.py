@@ -33,6 +33,10 @@ st.html("""<style>
 </style>""")
 client = get_client()
 st.session_state.setdefault("conversacion_id", None)
+# Pregunta en curso. Mientras llega la respuesta, los controles de la página quedan desactivados: en
+# Streamlit cualquier clic vuelve a correr la página y cortaba la espera (la pregunta se perdía).
+EN_CURSO = st.session_state.get("en_curso")
+BUSY = EN_CURSO is not None
 
 ALTURA = 540  # alto inicial de la lista y de los mensajes; el CSS de arriba lo ajusta al alto de la ventana
 GRUPOS = {
@@ -87,7 +91,7 @@ def suggestions(columns: int) -> None:
         col = cols[i % columns]
         col.markdown(f"**{grupo}**")
         for q in preguntas:
-            col.button(q, key=f"ej_{q}", use_container_width=True, on_click=ask, args=(q,))
+            col.button(q, key=f"ej_{q}", use_container_width=True, on_click=ask, args=(q,), disabled=BUSY)
 
 
 def user_bubble(text: str) -> None:
@@ -131,6 +135,25 @@ except ApiError as exc:
 link_id = st.query_params.get("c")
 if link_id and link_id != st.session_state["conversacion_id"] and any(c["id"] == link_id for c in conversations):
     open_conversation(link_id)
+# Si la espera se cortó (por ejemplo, al cambiar de página), la API igual terminó y guardó el turno:
+# se recupera del historial en vez de perder la pregunta.
+if BUSY and EN_CURSO.get("estado") == "enviando":
+    candidates = [st.session_state["conversacion_id"]] if st.session_state["conversacion_id"] else \
+        [c["id"] for c in conversations[:1]]
+    recovered = False
+    for cid in candidates:
+        try:
+            detail = client.conversacion(cid)
+        except ApiError:
+            continue
+        if detail["mensajes_lista"] and detail["mensajes_lista"][-1]["pregunta"] == EN_CURSO["q"]:
+            open_conversation(cid)
+            recovered = True
+    st.session_state.pop("en_curso", None)
+    EN_CURSO, BUSY = None, False
+    if not recovered:
+        st.warning("Una pregunta se interrumpió antes de recibir la respuesta. Vuelve a enviarla.",
+                   icon=":material/replay:")
 current_id = st.session_state["conversacion_id"]
 current = next((c for c in conversations if c["id"] == current_id), None)
 
@@ -139,7 +162,7 @@ col_list, col_chat = st.columns([1, 4], gap="medium")
 # ===== Columna izquierda: conversaciones guardadas =====
 with col_list, card("panel_conversaciones"):
     st.markdown("**Conversaciones**")
-    st.button("Nueva conversación", icon=":material/add_comment:", type="primary", use_container_width=True,
+    st.button("Nueva conversación", icon=":material/add_comment:", type="primary", use_container_width=True, disabled=BUSY,
               on_click=new_conversation, key="nueva_conversacion")
     if history_error:
         st.error(history_error, icon=":material/cloud_off:")
@@ -150,7 +173,7 @@ with col_list, card("panel_conversaciones"):
             is_current = c["id"] == current_id
             # Sin tooltip (help): dentro del contenedor con desplazamiento, los de Streamlit se quedaban pegados.
             # El número de preguntas y la fecha se ven en la cabecera de la conversación abierta.
-            if st.button(c["titulo"], key=f"conv_{c['id']}", width="stretch",
+            if st.button(c["titulo"], key=f"conv_{c['id']}", width="stretch", disabled=BUSY,
                          type="primary" if is_current else "tertiary"):
                 open_conversation(c["id"])
                 st.rerun()
@@ -164,11 +187,11 @@ with col_chat, card("panel_chat"):
         head.caption(f"{current['mensajes']} pregunta{'s' if current['mensajes'] != 1 else ''} · "
                      f"última el {local_time(current['actualizada'])}")
     if st.session_state["chat"]:
-        with ideas.popover("Ideas", icon=":material/lightbulb:", width="stretch"):
+        with ideas.popover("Ideas", icon=":material/lightbulb:", width="stretch", disabled=BUSY):
             suggestions(1)
     if current:
         # Renombrar o borrar actúa sobre la conversación abierta.
-        with menu.popover("", icon=":material/more_vert:", width="stretch", help="Renombrar o borrar"):
+        with menu.popover("", icon=":material/more_vert:", width="stretch", help="Renombrar o borrar", disabled=BUSY):
             nuevo = st.text_input("Nombre", value=current["titulo"], key=f"nombre_{current['id']}")
             if st.button("Cambiar nombre", key=f"renombrar_{current['id']}", icon=":material/edit:"):
                 client.renombrar_conversacion(current["id"], nuevo)
@@ -191,7 +214,7 @@ with col_chat, card("panel_chat"):
     c_pills, c_add, c_cmp = st.columns([4.2, 1.3, 1.5], vertical_alignment="bottom", gap="small")
     with c_pills:
         if nombres:
-            st.pills("Perfil activo (el asistente usa este si no nombras otro)", nombres, selection_mode="single",
+            st.pills("Perfil activo (el asistente usa este si no nombras otro)", nombres, selection_mode="single", disabled=BUSY,
                      required=True, key="perfil_activo")
         else:
             st.markdown("<div class='chips-perfiles'><span class='chips-titulo'>Perfiles:</span>"
@@ -202,7 +225,7 @@ with col_chat, card("panel_chat"):
                 (f":material/person: Perfil calculado: {profile_title(perfil)} (se agrega como «A» con tu primera pregunta)"
                  if perfil and not st.session_state["chat"] else ":material/person_off: Sin perfil activo."))
     contexto += f" · :material/upload_file: Lote: **{lote}**" if lote else ""
-    with c_add.popover("Agregar", icon=":material/library_add:", width="stretch"):
+    with c_add.popover("Agregar", icon=":material/library_add:", width="stretch", disabled=BUSY):
         if perfil:
             st.markdown(f"**Perfil calculado:** {profile_title(perfil)}")
             libre = next((chr(c) for c in range(65, 91) if chr(c) not in todos), "Perfil")
@@ -218,7 +241,7 @@ with col_chat, card("panel_chat"):
         st.page_link("views/perfil.py", label="Crear o calcular uno en «Evaluar un perfil»", icon=":material/calculate:")
         st.caption("También puedes escribirlo: «guarda A: r.Reca champ, Costco por Costco, 25 a 30, score 141-150» o "
                    "«crea B igual que A pero mayores de 30».")
-    c_cmp.button("Comparar", icon=":material/compare:", width="stretch", on_click=ask, disabled=len(nombres) < 2,
+    c_cmp.button("Comparar", icon=":material/compare:", width="stretch", on_click=ask, disabled=BUSY or len(nombres) < 2,
                  args=("Compara los perfiles " + ", ".join(nombres[:5]),), key="comparar_perfiles",
                  help="Necesitas al menos dos perfiles." if len(nombres) < 2 else None)
     st.caption(contexto)
@@ -235,10 +258,18 @@ with col_chat, card("panel_chat"):
             with st.chat_message("assistant", avatar=":material/smart_toy:"):
                 show_answer(r, key=f"chat{i}")
 
-    typed = st.chat_input("Escribe tu pregunta y pulsa Enter", key="pregunta")
+    typed = st.chat_input("Esperando la respuesta…" if BUSY else "Escribe tu pregunta y pulsa Enter", key="pregunta",
+                          disabled=BUSY)
 
+# Dos pasos: (1) la pregunta nueva se guarda y la página se vuelve a dibujar con los controles desactivados;
+# (2) en esa segunda pasada se pide la respuesta. Así un clic durante la espera no la corta.
 question = typed or st.session_state.pop("pregunta_pendiente", None)
-if question:
+if question and not BUSY:
+    st.session_state["en_curso"] = {"q": question, "estado": "pendiente"}
+    st.rerun()
+if BUSY and EN_CURSO.get("estado") == "pendiente":
+    question = EN_CURSO["q"]
+    EN_CURSO["estado"] = "enviando"
     # La pregunta se ve de inmediato en la conversación mientras llega la respuesta.
     with messages:
         with st.chat_message("user", avatar=":material/person:"):
@@ -249,8 +280,10 @@ if question:
                                     st.session_state.get("perfil_activo"))
             except ApiError as exc:
                 reply = None
+                st.session_state.pop("en_curso", None)
                 st.error(str(exc))
     if reply is not None:
+        st.session_state.pop("en_curso", None)
         st.session_state["chat"].append((question, reply))
         # Los perfiles agregados ya quedaron en la conversación (estado del agente).
         st.session_state.update(perfiles_comparar={}, perfiles_conversacion=reply.get("perfiles") or {})
