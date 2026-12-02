@@ -19,7 +19,7 @@ El agente **nunca calcula ni lee tablas crudas**: pide un paquete de evidencia c
 | C4 | ¿Qué estrategia conviene para este perfil? | `suggest_strategy` | `perfil` | Salida S4 con intervalo |
 | C5 | ¿Cómo evoluciona Over30 en la vintage 202506? | `vintage_evolution` | `vintage` | Pandas por MOB |
 | C6 | Resume los resultados del lote | `summarize_batch` | `lote_id` | Resultados cargados |
-| C7 | ¿Qué significa GCL? | `define_term` | `termino` | Base documental (Chroma); la implementa el RAG del asistente |
+| C7 | ¿Qué significa GCL? | `define_term` | `termino`, o `listar` | Base documental (Chroma); la implementa el RAG del asistente. Con `listar` = true («¿qué términos hay en el glosario?») devuelve un fragmento por documento de `data/knowledge/` (título y primera oración), leído de los archivos, sin Chroma |
 
 ### Parámetros
 
@@ -31,7 +31,8 @@ El agente **nunca calcula ni lee tablas crudas**: pide un paquete de evidencia c
 | `valor_a`, `valor_b` | texto | Dos valores del catálogo de esa dimensión. |
 | `vintage` | entero | AAAAMM entre 202401 y 202609. |
 | `lote_id` | texto | Identificador del lote cargado en la sesión. |
-| `termino` | texto | Término del glosario (Over30, MOB, vintage, GCL, NCL, …). |
+| `termino` | texto | Término del glosario (Over30, MOB, vintage, GCL, NCL, …). Si la base documental no lo define, el paquete es `sin_evidencia` y el agente se abstiene. `null` cuando `listar` es true. |
+| `listar` | booleano | Solo C7, opcional. `true` pide la lista completa de términos en vez de uno. |
 
 ---
 

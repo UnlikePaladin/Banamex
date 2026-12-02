@@ -199,3 +199,28 @@ def test_define_term_ollama_caido_es_sin_evidencia(indexed_config, monkeypatch):
     paquete = define_term("GCL", config)
     assert paquete["estado"] == "sin_evidencia" and "Ollama no responde" in paquete["motivo"]
     assert validate_evidence(paquete) == []
+
+
+def test_list_terms_un_tema_por_documento_sin_chroma(tmp_path):
+    from src.assistant import templates
+    from src.evidence.terms import list_terms
+    config = load_config()
+    paquete = define_term(None, config=config, listar=True)
+    assert validate_evidence(paquete) == [] and paquete["estado"] == "ok"
+    assert paquete["parametros"] == {"termino": None, "listar": True}
+    docs = sorted(get_path(config, "knowledge_dir").glob("*.md"))
+    assert [f["fuente"].rsplit("/", 1)[-1] for f in paquete["fragmentos"]] == [d.name for d in docs]
+    assert all(f["titulo"] and f["texto"].endswith((".", "?", "!")) for f in paquete["fragmentos"])
+    texto = templates.verified_answer(paquete)
+    assert texto.count("\n- **") == len(docs) and "GCL y NCL" in texto
+    # Sin documentos: se abstiene.
+    vacio = copy.deepcopy(config)
+    vacio["paths"]["knowledge_dir"] = str(tmp_path)
+    assert list_terms(vacio)["estado"] == "sin_evidencia"
+
+
+def test_define_term_inexistente_no_lista_y_se_abstiene_sin_indice(tmp_path):
+    config = copy.deepcopy(load_config())
+    config["paths"]["chroma_dir"] = str(tmp_path / "sin_indice")
+    paquete = define_term("FOOBARX", config=config)
+    assert paquete["estado"] == "sin_evidencia" and paquete["parametros"] == {"termino": "FOOBARX"}

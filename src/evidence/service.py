@@ -123,7 +123,7 @@ def real_evidence(consulta_id: str, params: Dict[str, Any], config: Dict[str, An
         except ImportError as exc:
             raise FileNotFoundError(f"No se puede consultar la base documental ({exc}); instala "
                                     "requirements/assistant.txt.") from exc
-        return define_term(params.get("termino"), config=config)
+        return define_term(params.get("termino"), config=config, listar=bool(params.get("listar")))
     if consulta_id == "C6":
         return summarize_batch(params.get("lote_id"))
 
