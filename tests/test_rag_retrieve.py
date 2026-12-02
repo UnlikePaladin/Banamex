@@ -224,3 +224,11 @@ def test_define_term_inexistente_no_lista_y_se_abstiene_sin_indice(tmp_path):
     config["paths"]["chroma_dir"] = str(tmp_path / "sin_indice")
     paquete = define_term("FOOBARX", config=config)
     assert paquete["estado"] == "sin_evidencia" and paquete["parametros"] == {"termino": "FOOBARX"}
+
+
+@needs_ollama
+def test_dos_definiciones_a_la_vez_no_chocan():
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda t: define_term(t)["estado"], ["GCL", "NCL", "MOB", "vintage"]))
+    assert results == ["ok"] * 4

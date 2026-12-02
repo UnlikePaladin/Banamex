@@ -72,6 +72,7 @@ El chat es un agente conversacional (LangGraph): recibe una pregunta en español
 | `herramientas` | lista | Herramientas que llamó el agente en este turno, en orden: `{"funcion", "parametros", "estado"}` (`estado` del paquete, o `error` si los parámetros no pasaron la validación). Vacía si contestó sin herramientas o con el flujo fijo. |
 | `perfiles` | objeto | Perfiles con nombre de la conversación después del turno (solo campos del catálogo, sin cifras). |
 | `perfil_activo` | texto o `null` | El perfil que usan las herramientas cuando la pregunta no nombra otro (la etiqueta elegida en la interfaz). |
+| `grafica_pedida` | booleano | `true` si la pregunta pidió una gráfica («grafica…», «muéstrame en una gráfica…»). La app abre la gráfica solo entonces; si no, la deja en «Ver gráfica». |
 | `compactacion` | objeto o `null` | Si en este turno el agente resumió la parte más antigua de la conversación (la memoria pasó del presupuesto: `fraccion_historial` × `num_ctx`): `{"resumen": texto}`. La app lo avisa y muestra el resumen. `null` si no hubo compactación. |
 | `grafica` | objeto o `null` | Gráfica que acompaña la respuesta, generada por la herramienta `src/assistant/charts.py` **solo con `cifras` y `tablas` del paquete** (tipos `factores`, `barras`, `linea`, `estrategia`). `null` si la consulta no tiene gráfica (C7) o el chat no respondió. *Agregado al integrar las Fases 1–3.* |
 

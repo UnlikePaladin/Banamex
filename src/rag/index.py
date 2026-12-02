@@ -10,6 +10,7 @@ para lo que se indexa y "search_query: " para lo que se busca.
 """
 
 import os
+import threading
 from typing import Any, Dict, List, Optional
 
 import chromadb
@@ -97,11 +98,20 @@ def make_embedding_function(config: Dict[str, Any]) -> OllamaPrefixedEmbedding:
     )
 
 
+_CLIENT_LOCK = threading.Lock()
+
+
 def get_client(config: Dict[str, Any]) -> "chromadb.ClientAPI":
-    """Cliente persistente de Chroma en get_path(config, "chroma_dir"), sin telemetría."""
+    """Cliente persistente de Chroma en get_path(config, "chroma_dir"), sin telemetría.
+
+    Con candado: el agente puede pedir dos definiciones a la vez (LangGraph corre en hilos las llamadas
+    paralelas a herramientas) y Chroma falla si dos hilos abren el mismo índice al mismo tiempo
+    («Could not connect to tenant default_tenant»). Chroma reutiliza el cliente ya abierto por ruta.
+    """
     path = get_path(config, "chroma_dir")
     path.mkdir(parents=True, exist_ok=True)
-    return chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
+    with _CLIENT_LOCK:
+        return chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
 
 
 def check_ollama(config: Dict[str, Any], timeout: float = 5) -> Dict[str, Any]:

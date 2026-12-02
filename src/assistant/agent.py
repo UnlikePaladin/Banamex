@@ -27,6 +27,7 @@ Contrato de salida: docs/contratos/chat.md (agrega `herramientas` y el estado "c
 """
 
 import json
+import logging
 import os
 import uuid
 from typing import Annotated, Any, Callable, Dict, List, Optional, Tuple, Union
@@ -38,15 +39,17 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, StructuredTool
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, MessagesState, StateGraph
-from langgraph.prebuilt import InjectedState, ToolNode, tools_condition
+from langgraph.prebuilt import InjectedState, tools_condition
 from langgraph.types import Command
 from pydantic import BaseModel, Field, create_model
 
 from src.assistant import guard, profile_set, templates
-from src.assistant.charts import chart_for
+from src.assistant.charts import chart_for, wants_chart
 from src.assistant.intent import looks_like_injection, resolve_parameters
 from src.assistant.text import find_vintage
 from src.evidence import CONSULTAS, get_evidence, validate_evidence
+
+logger = logging.getLogger(__name__)
 
 # Todo local (CLAUDE.md §4.3): sin trazas a LangSmith aunque alguien tenga la variable en su entorno.
 os.environ["LANGSMITH_TRACING"] = os.environ["LANGCHAIN_TRACING_V2"] = "false"
@@ -67,13 +70,16 @@ _NOMBRE_PERFIL = {"type": "string", "description": "Nombre de un perfil de la co
 
 # Herramienta -> (consulta del catálogo, descripción, parámetros).
 HERRAMIENTAS: Dict[str, Tuple[str, str, Dict[str, Any]]] = {
-    "riesgo_de_perfil": ("C1", "Riesgo de atraso estimado (Over30 a 6 meses) de UN PERFIL concreto de clientes, su "
-                               "nivel y qué características pesan más (SHAP). Solo para preguntas sobre un perfil; sin "
-                               "argumentos usa el perfil activo. No sirve para definir términos.",
+    "riesgo_de_perfil": ("C1", "Riesgo de atraso estimado (Over30 a 6 meses) de UN PERFIL concreto, su nivel y QUÉ "
+                               "FACTORES pesan más en ese perfil (SHAP). Úsala para «por qué este perfil tiene riesgo "
+                               "alto», «qué factores afectan el riesgo de B», «qué explica su tasa». Sin argumentos usa el "
+                               "perfil activo. No sirve para definir términos.",
                         {"type": "object", "properties": {"perfil": _NOMBRE_PERFIL, **_PERFIL_PROPS}}),
-    "importancia_variable": ("C2", "Cómo se relaciona una variable de entrada con el impago: tasa observada por cada "
-                                   "valor. mes_booking es el mes del calendario en que se abrió la cuenta (enero a "
-                                   "diciembre, estacionalidad); NO es el MOB.",
+    "importancia_variable": ("C2", "Cómo se relaciona UNA variable con el impago en TODA la cartera (no en un perfil): "
+                                   "tasa observada por cada valor de esa variable. Úsala solo cuando pregunten por una "
+                                   "variable en general («¿cómo afecta el canal al impago?»); para los factores de un "
+                                   "perfil usa riesgo_de_perfil. mes_booking es el mes del calendario en que se abrió la "
+                                   "cuenta (enero a diciembre, estacionalidad); NO es el MOB.",
                              {"type": "object", "properties": {"variable": {
                                  "type": "string", "description": "estrategia, segmento_estrategia, producto, canal, "
                                                                   "rango_edad, rango_score o mes_booking."}},
@@ -112,7 +118,9 @@ qué estrategia conviene a un perfil; mostrar la evolución de una vintage; resu
 del glosario. Puedes pedir gráficas: la interfaz dibuja la de la última herramienta. Puedes manejar varios perfiles con nombre en la \
 misma conversación: crearlos o cambiarlos con fijar_perfil («A: Costco por Aeropuerto», «B igual que A pero mayores \
 de 30»), verlos con listar_perfiles y compararlos con comparar_perfiles. Los nombres de perfil se buscan sin distinguir mayúsculas ni la \
-palabra «perfil» («C» y «Perfil C» son el mismo); nunca digas que un perfil no existe sin haber llamado una herramienta.
+palabra «perfil» («C» y «Perfil C» son el mismo); nunca digas que un perfil no existe sin haber llamado una herramienta. Si una pregunta pide varias cosas («crea A, crea B igual que A y compáralos», \
+«define GCL y NCL»), llama una herramienta por cada paso, en orden: primero lo que los demás necesitan. La respuesta \
+final cubre cada parte que se pidió, en el mismo orden.
 
 Reglas obligatorias:
 1. Toda cifra (tasas, conteos, montos) y toda definición sale de una herramienta. No calcules, no sumes ni restes, no \
@@ -127,7 +135,8 @@ mes de booking. Para explicar el MOB usa definir_termino; para ver cómo cambia 
 4. Si una herramienta responde con estado distinto de "ok", di que no puedes dar esa respuesta y por qué (su motivo).
 5. Saludos, qué puedes hacer o cómo usar la herramienta: responde sin herramientas y sin cifras.
 6. Si la pregunta no tiene relación con la herramienta o con el riesgo de tarjetas, dilo en una frase y ofrece lo que sí \
-puedes hacer.
+puedes hacer. Lo mismo con consejos personales («¿qué tarjeta me conviene sacar a mí?») o con aprobar o rechazar un \
+crédito: la herramienta no hace eso; responde sin llamar herramientas.
 7. Lenguaje no causal: nunca digas que algo causa, provoca u ocasiona algo, ni "ya que", "porque" o "por eso"; di que se \
 asocia con. No apruebes ni rechaces créditos; un riesgo Crítico solo pide revisión.
 8. Los nombres del catálogo (r.Reca champ, DARIA 1.6, 15.Recalibration 2.0, segmentos, productos, canales) se escriben \
@@ -262,6 +271,8 @@ def _profile_tools(evidence_fn: Callable[..., Dict[str, Any]],
         nombre = (nombre or "").strip() or chr(65 + len(perfiles))
         # Si ya hay uno con ese nombre («C» y «Perfil C»), se actualiza ese en vez de crear un duplicado.
         nombre = profile_set.find(nombre, perfiles)[0] or nombre
+        if basado_en and profile_set._key(basado_en) == profile_set._key(nombre) and not profile_set.find(basado_en, perfiles)[1]:
+            basado_en = None  # «A basado en A» al crearlo: el modelo repitió el nombre; no hay base
         perfil, errors = profile_set.build(nombre, fields, perfiles, basado_en, lote_id,
                                            domain=domain_fn() if domain_fn else None)
         record = {"herramienta": "fijar_perfil", "consulta_id": None, "gestion": True,
@@ -447,6 +458,58 @@ def _cut_index(messages: List[AnyMessage], keep_tokens: int) -> int:
     return starts[-1] if starts else 0
 
 
+def _sequential_tools(tools: List[StructuredTool]) -> Callable[[Dict[str, Any], RunnableConfig], Dict[str, Any]]:
+    """Nodo de herramientas que corre las llamadas de un paso una tras otra, en el orden que las pidió el modelo.
+
+    Por qué no el ToolNode de LangGraph: ese las corre en paralelo y todas ven el estado de antes del paso,
+    así que en «crea A, crea B igual que A y compáralos» B no veía a A y la comparación no veía a ninguno.
+    Aquí cada llamada ve los perfiles que dejaron las anteriores. (Correr en paralelo además abría el
+    índice de Chroma desde dos hilos a la vez.)
+    """
+    by_name = {t.name: t for t in tools}
+
+    def herramientas(state: Dict[str, Any], config: RunnableConfig) -> Dict[str, Any]:
+        perfiles = dict(state.get("perfiles") or {})
+        active = state.get("perfil_activo")
+        changes: Dict[str, Any] = {}
+        messages: List[ToolMessage] = []
+        for tc in state["messages"][-1].tool_calls:
+            tool = by_name.get(tc["name"])
+            if tool is None:
+                record = {"herramienta": tc["name"], "consulta_id": None, "parametros": tc.get("args", {}),
+                          "paquete": None, "paquete_error": f"La herramienta «{tc['name']}» no existe."}
+                messages.append(_tool_message(json.dumps({"estado": "error", "motivo": record["paquete_error"]},
+                                                         ensure_ascii=False), record, tc["id"], tc["name"]))
+                continue
+            local = {**state, "perfiles": perfiles, "perfil_activo": active}
+            try:
+                result = tool.invoke({"name": tc["name"], "args": {**(tc.get("args") or {}), "state": local},
+                                      "id": tc["id"], "type": "tool_call"}, config)
+            except Exception as exc:  # argumentos que no pasan el esquema u otro error de la herramienta
+                logger.exception("La herramienta %s falló", tc["name"])
+                record = {"herramienta": tc["name"], "consulta_id": None, "parametros": tc.get("args", {}),
+                          "paquete": None, "paquete_error": f"No se pudo usar «{tc['name']}»: {type(exc).__name__}."}
+                result = _tool_message(json.dumps({"estado": "error", "motivo": record["paquete_error"]},
+                                                  ensure_ascii=False), record, tc["id"], tc["name"])
+            if isinstance(result, Command):
+                update = result.update or {}
+                messages += update.get("messages", [])
+                if update.get("perfiles"):
+                    perfiles = profile_set.merge_profiles(perfiles, update["perfiles"])
+                    changes = {**changes, **update["perfiles"]}
+                active = update.get("perfil_activo", active)
+            else:
+                messages.append(result)
+        out: Dict[str, Any] = {"messages": messages}
+        if changes:
+            out["perfiles"] = changes
+        if active != state.get("perfil_activo"):
+            out["perfil_activo"] = active
+        return out
+
+    return herramientas
+
+
 def build_graph(model: BaseChatModel, checkpointer=None, max_tokens: int = 3000,
                 evidence_fn: Callable[..., Dict[str, Any]] = get_evidence,
                 domain_fn: Optional[Callable[[], List[Dict[str, Any]]]] = None):
@@ -487,7 +550,7 @@ def build_graph(model: BaseChatModel, checkpointer=None, max_tokens: int = 3000,
     graph = StateGraph(AgentState)
     graph.add_node("compactar", compactar)
     graph.add_node("agente", agente)
-    graph.add_node("herramientas", ToolNode(tools))
+    graph.add_node("herramientas", _sequential_tools(tools))
     graph.add_edge(START, "compactar")
     graph.add_edge("compactar", "agente")
     graph.add_conditional_edges("agente", tools_condition, {"tools": "herramientas", END: END})
@@ -536,7 +599,7 @@ def _response(**fields: Any) -> Dict[str, Any]:
            "versiones": {}, "estado_evidencia": None, "motivo": None,
            "barrera": {"aprobada": True, "cifras_sin_respaldo": [], "uso_plantilla": False},
            "consultas_disponibles": [], "simulado": False, "grafica": None, "herramientas": [],
-           "compactacion": None, "perfiles": {}, "perfil_activo": None}
+           "compactacion": None, "perfiles": {}, "perfil_activo": None, "grafica_pedida": False}
     out.update(fields)
     return out
 
@@ -576,12 +639,15 @@ def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optio
             graph.invoke(update, config)
         except GraphRecursionError:
             pass  # demasiadas rondas de herramientas: se responde con lo que trajeron
-        except Exception:  # Ollama caído, tiempo agotado o modelo sin herramientas
+        except Exception:  # Ollama caído, tiempo agotado, modelo sin herramientas u otro error del grafo
+            logger.exception("El agente falló; se usa el flujo fijo")
             _drop_turn(graph, config, before)
             if fallback is None:
                 raise
             return {**fallback(), "herramientas": []}
         out = _finish(graph, config)
+        # La gráfica siempre viaja, pero la interfaz solo la abre si se pidió («grafica…», «muéstrame…»).
+        out["grafica_pedida"] = bool(out.get("grafica")) and wants_chart(question)
         summary = graph.get_state(config).values.get("resumen", "")
         if summary and summary != summary_before:
             # Este turno compactó la conversación: la interfaz lo avisa y muestra el resumen.
@@ -633,11 +699,58 @@ def _profile_update(previous: Dict[str, Any], perfil: Optional[Dict[str, Any]],
     return out
 
 
+def _subject(call: Dict[str, Any]) -> List[str]:
+    """Palabras que deben aparecer en el texto para dar por cubierta la parte de una herramienta."""
+    p = call.get("parametros") or {}
+    cid = call.get("consulta_id")
+    if call.get("funcion") == "assistant.compare_profiles":
+        return [str(n) for n in p.get("nombres", [])]
+    if cid == "C7":
+        return [str(p.get("termino"))] if p.get("termino") else []
+    if cid == "C5":
+        return [str(p.get("vintage"))]
+    if cid == "C3":
+        return [str(p.get("valor_a")), str(p.get("valor_b"))]
+    if cid == "C2":
+        return [str(p.get("variable")).replace("_", " ")]
+    return []
+
+
+def _complete(final: str, ok: List[Dict[str, Any]]) -> str:
+    """Si se pidieron varias cosas y el texto del modelo omitió alguna, la agrega con su plantilla verificada.
+
+    El modelo de 8B suele redactar solo sobre la última herramienta («define GCL y NCL y compara…» salía sin
+    las definiciones). Se revisa cada herramienta con evidencia salvo la última: si su tema (término,
+    vintage, valores comparados) no aparece en el texto, su respuesta de plantilla va antes, en orden.
+    """
+    from src.assistant.text import normalize_text
+    text = normalize_text(final)
+    import re
+
+    def covered(c: Dict[str, Any]) -> bool:
+        words = [normalize_text(w) for w in _subject(c)]
+        if c.get("consulta_id") == "C7" and words:
+            # Una definición cuenta solo si el texto la define («MOB es…»), no si nombra el término («en el MOB 6»).
+            return bool(re.search(rf"\b{re.escape(words[0])}\b[^.]{{0,40}}\b(es|son|significa|se refiere|indica|"
+                                  rf"agrupa|cuenta|mide|representa)\b", text))
+        return all(w in text for w in words)
+
+    missing = [c for c in ok[:-1] if _subject(c) and not covered(c)]
+    parts = list(dict.fromkeys(templates.verified_answer(c["paquete"]) for c in missing))
+    return "\n\n".join(parts + [final]) if parts else final
+
+
 def _drop_turn(graph, config, before: int) -> None:
     """Quita de la memoria los mensajes de un turno que falló (para no dejar una pregunta sin respuesta)."""
-    messages = graph.get_state(config).values.get("messages", [])
-    if len(messages) > before:
-        graph.update_state(config, {"messages": [RemoveMessage(id=m.id) for m in messages[before:]]})
+    try:
+        messages = graph.get_state(config).values.get("messages", [])
+        if len(messages) > before:
+            # as_node="compactar": la actualización cuenta como del primer nodo, así LangGraph no evalúa
+            # la arista condicional del agente sobre un estado a medias (eso lanzaba otro error).
+            graph.update_state(config, {"messages": [RemoveMessage(id=m.id) for m in messages[before:]]},
+                               as_node="compactar")
+    except Exception:
+        logger.exception("No se pudo limpiar el turno fallido de la memoria")
 
 
 def _finish(graph, config) -> Dict[str, Any]:
@@ -681,7 +794,9 @@ def _finish(graph, config) -> Dict[str, Any]:
                           "uso_plantilla": bool(ok) and not approved}
         if ok:
             out["estado"] = "respondida"
-            out["respuesta"] = final if approved else templates.verified_answer(main["paquete"])
+            # Plantilla: una parte por herramienta con evidencia (si se pidieron varias cosas, salen todas).
+            out["respuesta"] = _complete(final, ok) if approved else "\n\n".join(
+                dict.fromkeys(templates.verified_answer(c["paquete"]) for c in ok))
             out["grafica"] = chart_for(main["paquete"])
         elif approved:
             out["respuesta"] = final  # conversación sin herramientas y sin cifras nuevas

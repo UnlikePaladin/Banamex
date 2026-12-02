@@ -106,7 +106,9 @@ def build(name: str, fields: Dict[str, Any], perfiles: Dict[str, Dict[str, Any]]
     if base_name:
         _, found = find(base_name, perfiles, lote_id)
         if found is None:
-            return None, [f"No hay un perfil llamado «{base_name}» en esta conversación."]
+            return None, [f"No hay un perfil llamado «{base_name}» en esta conversación. Si el usuario lo describió en "
+                          f"la misma pregunta, créalo primero con fijar_perfil(nombre=\"{base_name}\", …) y luego "
+                          f"vuelve a crear este. {available(perfiles)}"]
         base = found
     else:
         _, found = find(name, perfiles, lote_id)

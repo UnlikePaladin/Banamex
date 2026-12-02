@@ -345,3 +345,58 @@ def test_comparar_todos_cuando_el_modelo_inventa_los_nombres():
 def test_resumen_sin_introduccion():
     assert agent._clean_summary("Aquí hay un resumen de la conversación en 3-5 frases:\n\nSe habló de GCL.") == "Se habló de GCL."
     assert agent._clean_summary("Se habló de A y B.") == "Se habló de A y B."
+
+
+def test_llamadas_del_mismo_paso_corren_en_orden_y_se_ven_entre_si():
+    # Un solo paso del modelo con tres llamadas: crear A (con basado_en repetido), crear B desde A y comparar.
+    paso = AIMessage("", tool_calls=[
+        {"name": "fijar_perfil", "args": {"nombre": "A", "basado_en": "A", **PERFIL_A}, "id": "c1"},
+        {"name": "fijar_perfil", "args": {"nombre": "B", "basado_en": "A", "rango_edad": "mayores de 30"}, "id": "c2"},
+        {"name": "comparar_perfiles", "args": {"nombres": ["A", "B"]}, "id": "c3"}])
+    g, _ = graph([paso, AIMessage("Comparé A y B.")])
+    out = agent.respond("crea A, crea B igual que A pero mayores de 30 y compáralos", g, thread_id="p15")
+    assert [h["estado"] for h in out["herramientas"]] == ["ok", "ok", "ok"]
+    assert set(out["perfiles"]) == {"A", "B"} and out["grafica"]["categorias"] == ["A", "B"]
+
+
+def test_herramienta_inexistente_no_rompe_el_turno():
+    g, _ = graph([AIMessage("", tool_calls=[{"name": "inventada", "args": {}, "id": "x"}]), AIMessage("Listo.")])
+    out = agent.respond("hola", g, thread_id="p16")
+    assert out["herramientas"][0]["estado"] == "error"
+
+
+def test_plantilla_cubre_todas_las_partes():
+    perfiles = {"A": PERFIL_A, "B": {**PERFIL_A, "rango_edad": "03| Mature >30"}}
+    paso = AIMessage("", tool_calls=[{"name": "definir_termino", "args": {"termino": "GCL"}, "id": "d1"},
+                                     {"name": "comparar_perfiles", "args": {"nombres": ["A", "B"]}, "id": "d2"}])
+    g, _ = graph([paso, AIMessage("Todo es 99.9%.")])
+    out = agent.respond("define GCL y compara A con B", g, thread_id="p17", perfiles=perfiles)
+    assert out["barrera"]["uso_plantilla"] and "Fuente:" in out["respuesta"] and "A: tasa" in out["respuesta"]
+
+
+def test_partes_omitidas_por_el_modelo_se_agregan_con_plantilla():
+    paso = AIMessage("", tool_calls=[{"name": "definir_termino", "args": {"termino": "GCL"}, "id": "e1"},
+                                     {"name": "evolucion_vintage", "args": {"vintage": 202506}, "id": "e2"}])
+    g, _ = graph([paso, AIMessage("La vintage 202506 se muestra en la gráfica.")])
+    out = agent.respond("define GCL y muestra la vintage 202506", g, thread_id="p18")
+    assert out["respuesta"].index("Fuente:") < out["respuesta"].index("La vintage 202506")
+    g, _ = graph([paso, AIMessage("GCL es la pérdida bruta. La vintage 202506 se muestra en la gráfica.")])
+    out = agent.respond("define GCL y muestra la vintage 202506", g, thread_id="p19")
+    assert "Fuente:" not in out["respuesta"]  # ya lo cubrió el modelo
+
+
+def test_nombrar_un_termino_no_es_definirlo():
+    paso = AIMessage("", tool_calls=[{"name": "definir_termino", "args": {"termino": "MOB"}, "id": "f1"},
+                                     {"name": "evolucion_vintage", "args": {"vintage": 202506}, "id": "f2"}])
+    g, _ = graph([paso, AIMessage("En la vintage 202506 la tasa llega a su máximo en el MOB 6.")])
+    out = agent.respond("¿qué es el MOB y cómo evoluciona la 202506?", g, thread_id="p20")
+    assert "Fuente:" in out["respuesta"]
+
+
+def test_grafica_abierta_solo_si_se_pide():
+    g, _ = graph([call("comparar", dimension="producto", valor_a="Costco", valor_b="Home Depot"), AIMessage("Listo."),
+                  call("comparar", dimension="producto", valor_a="Costco", valor_b="Home Depot"), AIMessage("Listo.")])
+    out = agent.respond("Compara Costco con Home Depot", g, thread_id="p21")
+    assert out["grafica"] and out["grafica_pedida"] is False
+    out = agent.respond("Grafica Costco contra Home Depot", g, thread_id="p21")
+    assert out["grafica_pedida"] is True
