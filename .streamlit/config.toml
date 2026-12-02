@@ -1,10 +1,11 @@
 # Tema de la interfaz (lo lee Streamlit desde la raíz del repo; run_app.py corre ahí).
+# Colores de la marca Banamex: petróleo #003449 y aqua #85D4E1 (ver app/ui.py).
 [theme]
 base = "light"
-primaryColor = "#0F5C6E"
-backgroundColor = "#FBFBF9"
-secondaryBackgroundColor = "#F0F2F4"
-textColor = "#1D2633"
+primaryColor = "#003449"
+backgroundColor = "#EEF4F6"
+secondaryBackgroundColor = "#DCEFF3"
+textColor = "#0F2733"
 font = "sans serif"
 
 [browser]

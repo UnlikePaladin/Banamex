@@ -5,7 +5,7 @@ from typing import Any, Dict
 import streamlit as st
 
 from app.client import ApiClient, ApiError
-from app.ui import get_client, page_header, strategy_result
+from app.ui import card, get_client, page_header, strategy_result
 
 page_header("Comparar estrategias",
             "¿Con qué estrategia de adquisición se atrasan menos las cuentas de un perfil? Compara r.Reca champ y "
@@ -25,7 +25,7 @@ except ApiError as exc:
     st.error(str(exc))
     st.stop()
 
-with st.container(border=True):
+with card("estrategias_1"):
     only = st.toggle("Mostrar solo perfiles que se pueden comparar", value=False)
     options = [p for p in data["perfiles"] if p["disponible"]] if only else data["perfiles"]
     st.caption(f":material/check_circle: {data['disponibles']} perfiles se pueden comparar · :material/lock: "
@@ -57,6 +57,6 @@ if result:
     if result["estado"] != "ok":
         st.warning(result["motivo"])
     else:
-        with st.container(border=True):
+        with card("estrategias_2"):
             st.subheader(" · ".join(result["perfil"][k] for k in ("producto", "canal", "rango_edad")))
             strategy_result(result, key="estrategias")
