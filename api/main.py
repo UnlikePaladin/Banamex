@@ -347,7 +347,7 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         if use_agent and state.get("graph") is None:
             state["graph"] = agent.build_graph(chat_model or agent.make_chat_model(config, seed=config["seed"]),
                                                checkpointer=checkpointer or agent.make_checkpointer(config),
-                                               max_tokens=int(settings.get("max_tokens_historial", 3000)),
+                                               max_tokens=agent.history_budget(config),
                                                evidence_fn=evidence_for_chat)
         start = time.perf_counter()
         if entrada.conversacion_id and not history.exists(entrada.conversacion_id):

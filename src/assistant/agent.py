@@ -7,9 +7,10 @@ Grafo (build_graph):
     - herramientas: ToolNode de LangGraph; cada herramienta valida sus parámetros contra los
       catálogos (intent.resolve_parameters), pide la evidencia y valida el paquete contra el contrato.
       Devuelve al modelo un JSON con el paquete y guarda el paquete completo como artifact.
-    - compactar: si la conversación pasa de asistente.max_tokens_historial, resume con el modelo
-      los mensajes más viejos y los quita del estado (patrón RemoveMessage de LangGraph); el
-      resumen va en el mensaje de sistema.
+    - compactar: si la conversación pasa del presupuesto de historial (history_budget: una
+      fracción de la ventana del modelo, asistente.num_ctx), resume con el modelo los mensajes más
+      viejos y los quita del estado (patrón RemoveMessage de LangGraph); el resumen va en el
+      mensaje de sistema y la respuesta de ese turno lo avisa (campo `compactacion`).
     Memoria: un checkpointer de LangGraph (SQLite en data/historial/, uno por conversación:
     thread_id = conversacion_id). El historial que muestra la interfaz sigue en src/history/store.py.
 
@@ -337,6 +338,17 @@ def build_graph(model: BaseChatModel, checkpointer=None, max_tokens: int = 3000,
     return graph.compile(checkpointer=checkpointer)
 
 
+def history_budget(config: Dict[str, Any]) -> int:
+    """Tokens (aproximados) de historial antes de compactar: una fracción de la ventana del modelo.
+
+    Por qué una fracción: la ventana (asistente.num_ctx) también tiene que caber el mensaje de
+    sistema, los resultados de las herramientas del turno y la respuesta. Con 0.4 de 8192 se
+    compacta pasando unos 3,300 tokens. Al cambiar de modelo basta con cambiar num_ctx.
+    """
+    settings = config.get("asistente", {})
+    return int(int(settings.get("num_ctx", 8192)) * float(settings.get("fraccion_historial", 0.4)))
+
+
 def make_chat_model(config: Dict[str, Any], seed: int = 42) -> BaseChatModel:
     """ChatOllama con la configuración del proyecto (servidor, modelo, temperatura 0, semilla, contexto)."""
     from langchain_ollama import ChatOllama
@@ -364,7 +376,8 @@ def _response(**fields: Any) -> Dict[str, Any]:
     out = {"respuesta": "", "estado": "conversacion", "consulta_id": None, "funcion": None, "parametros": {},
            "versiones": {}, "estado_evidencia": None, "motivo": None,
            "barrera": {"aprobada": True, "cifras_sin_respaldo": [], "uso_plantilla": False},
-           "consultas_disponibles": [], "simulado": False, "grafica": None, "herramientas": []}
+           "consultas_disponibles": [], "simulado": False, "grafica": None, "herramientas": [],
+           "compactacion": None}
     out.update(fields)
     return out
 
@@ -391,7 +404,8 @@ def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optio
     thread_id = thread_id or f"temporal-{uuid.uuid4()}"
     config = {"configurable": {"thread_id": thread_id, "perfil": perfil, "lote_id": lote_id},
               "recursion_limit": 2 * max_steps + 3}
-    before = len(graph.get_state(config).values.get("messages", [])) if graph.checkpointer else 0
+    previous = graph.get_state(config).values
+    before, summary_before = len(previous.get("messages", [])), previous.get("resumen", "")
     try:
         try:
             graph.invoke({"messages": [HumanMessage(question)]}, config)
@@ -403,6 +417,10 @@ def respond(question: str, graph, thread_id: Optional[str] = None, perfil: Optio
                 raise
             return {**fallback(), "herramientas": []}
         out = _finish(graph, config)
+        summary = graph.get_state(config).values.get("resumen", "")
+        if summary and summary != summary_before:
+            # Este turno compactó la conversación: la interfaz lo avisa y muestra el resumen.
+            out["compactacion"] = {"resumen": summary}
         return out
     finally:
         if temporary and graph.checkpointer is not None:
