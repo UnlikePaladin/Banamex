@@ -31,7 +31,7 @@ El flujo del asistente es una cadena fija (filtro de inyección → clasificador
 
 ## 3. Historial de conversaciones
 
-**Objetivo:** guardar las conversaciones del asistente y mostrarlas en una barra lateral con desplazamiento en la página del asistente, para retomarlas o borrarlas.
+**Objetivo:** guardar las conversaciones del asistente y mostrarlas en una columna con desplazamiento dentro de la página del asistente, para retomarlas o borrarlas.
 
 **Dónde vive:** en la API. La app solo la consulta por HTTP, igual que todo lo demás.
 
@@ -100,7 +100,7 @@ Cada fase deja el sistema funcionando y se puede detener ahí.
 
 | Fase | Qué se hace | Listo cuando |
 |---|---|---|
-| E1. Historial ✅ (local) | SQLAlchemy con SQLite (`src/history/store.py`, tablas creadas al iniciar; Alembic queda para la E3); servicios de conversaciones en la API; barra lateral en el asistente; contrato de chat actualizado | Una conversación se guarda, se lista en la barra lateral, se reabre con sus gráficas y se borra; pruebas de contrato de cada servicio |
+| E1. Historial ✅ (local) | SQLAlchemy con SQLite (`src/history/store.py`, tablas creadas al iniciar; Alembic queda para la E3); servicios de conversaciones en la API; columna de conversaciones en el asistente; contrato de chat actualizado | Una conversación se guarda, se lista en la columna de conversaciones, se reabre con sus gráficas y se borra; pruebas de contrato de cada servicio |
 | E2. Lotes persistentes | Lotes de memoria a la base, con tiempo de vida | Un lote subido se resume desde cualquier copia de la API; los registros siguen sin guardar filas |
 | E3. Contenedores | Dockerfiles de `app` y `api`; Compose con `db`, `ollama` y, si hace falta, `chroma`; `.env.example` sin secretos | `docker compose up` levanta todo, solo `127.0.0.1:8501` responde desde fuera de la red del Compose, y la prueba de extremo a extremo pasa contra el `api` del contenedor |
 | E4. Varias copias | Balanceador para `api`; sesión fija para `app`; Ollama con GPU o varias instancias | Con dos copias de `api`, la prueba de extremo a extremo y la evaluación del asistente siguen pasando |
