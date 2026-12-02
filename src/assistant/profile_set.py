@@ -25,7 +25,6 @@ from src.evidence.batches import get_batch
 
 MAX_PERFILES = 8        # perfiles por conversación
 MAX_COMPARAR = 5        # perfiles por comparación (la gráfica y el texto siguen legibles)
-NOMBRE_SESION = "Perfil en uso"  # el que manda la interfaz desde «Evaluar un perfil»
 CIFRAS_C1 = ["tasa_s3", "nivel_riesgo", "confianza", "linea_promedio_s1"]
 
 
@@ -120,6 +119,18 @@ def build(name: str, fields: Dict[str, Any], perfiles: Dict[str, Dict[str, Any]]
     if not errors:
         errors = profiles.validate_profile(perfil) or domain_errors(perfil, domain)
     return (None, errors) if errors else (perfil, [])
+
+
+def next_name(perfiles: Dict[str, Dict[str, Any]]) -> str:
+    """Primera letra libre (A, B, C…) para un perfil nuevo; «Perfil N» si ya se usaron todas."""
+    used = {_key(k) for k in perfiles}
+    return next((chr(c) for c in range(65, 91) if chr(c).lower() not in used), f"Perfil {len(perfiles) + 1}")
+
+
+def same_as(perfil: Dict[str, Any], perfiles: Dict[str, Dict[str, Any]]) -> Optional[str]:
+    """Nombre de un perfil de la conversación con los mismos campos, o None."""
+    keys = profiles.PERFIL_CLAVES
+    return next((k for k, p in perfiles.items() if all(p.get(c) == perfil.get(c) for c in keys)), None)
 
 
 def available(perfiles: Dict[str, Dict[str, Any]]) -> str:

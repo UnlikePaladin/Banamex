@@ -104,6 +104,12 @@ CSS = """
   .chips-perfiles { display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; font-size:0.9rem; }
   .chips-titulo { color: var(--muted); margin-right: 0.2rem; }
   .chips-vacio { color: var(--muted); font-style: italic; }
+  /* Etiquetas de perfiles (st.pills): el perfil activo en petróleo, como la conversación abierta. */
+  [data-testid="stButtonGroup"] button[data-variant="pills"] { background: var(--hielo); border-color: #BFE3EA;
+                                                               color: var(--petroleo); font-weight: 600; }
+  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"] {
+      background: var(--petroleo); border-color: var(--petroleo); color: #FFFFFF; box-shadow: inset 0 -3px 0 var(--aqua); }
+  [data-testid="stButtonGroup"] button[data-variant="pills"][aria-checked="true"] p { color: #FFFFFF; }
   .chip-perfil { background: var(--hielo); color: var(--petroleo); border: 1px solid #BFE3EA; border-radius: 999px;
                  padding: 0.12rem 0.7rem; font-weight: 600; }
   .chip-activo { background: var(--petroleo); color: #FFFFFF; border-color: var(--petroleo); }

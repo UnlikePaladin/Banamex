@@ -153,7 +153,15 @@ if result:
                  (b3, "Grafica sus factores", "Grafica los factores que explican el riesgo de este perfil")]
     for col, label, question in preguntas:
         if col.button(label, use_container_width=True):
-            st.session_state["pregunta_pendiente"] = question
+            # La pregunta es sobre ESTE perfil: se agrega (si no está) y queda activo en el asistente.
+            actual = {k: result[k] for k in profiles.PERFIL_CLAVES}
+            todos = {**(st.session_state.get("perfiles_conversacion") or {}), **pendientes}
+            nombre = next((n for n, p in todos.items() if p == actual), None)
+            if nombre is None:
+                nombre = next((chr(c) for c in range(65, 91) if chr(c) not in todos), "Perfil")
+                pendientes[nombre] = actual
+            st.session_state.update(pregunta_pendiente=question.replace("este perfil", f"el perfil {nombre}"),
+                                    perfil_activo_pendiente=nombre)
             st.switch_page("views/asistente.py")
 else:
     st.info("Elige las características y pulsa «Calcular», o sube un CSV. Con el resultado podrás agregarlo a la "

@@ -31,7 +31,8 @@ El chat es un agente conversacional (LangGraph): recibe una pregunta en español
 | `perfil` | objeto o `null` | No | El perfil en sesión, con las claves de `perfil` en [evidencia.md](evidencia.md#parámetros). Lo usan C1 y C4 cuando la pregunta no trae el perfil. |
 | `lote_id` | texto o `null` | No | El lote cargado en sesión. Lo usa C6. |
 | `conversacion_id` | texto o `null` | No | Conversación del historial donde se guarda el turno. Sin ella, la API crea una nueva y la devuelve. Con ella, el chat entiende seguimientos: «¿puedes darme más detalle?» repite la consulta del turno anterior y redacta con toda su evidencia; «¿y NCL?» / «¿y la 202507?» la repite con el valor nuevo. Los seguimientos pasan por el mismo filtro de inyección, la misma evidencia y la misma barrera numérica. |
-| `perfiles` | objeto o `null` | No | Perfiles con nombre que se agregan a la conversación (`{"A": {perfil}, …}`, hasta 8), por ejemplo desde «Agregar a la comparación». El agente también los crea con `fijar_perfil`. |
+| `perfiles` | objeto o `null` | No | `perfil` (el calculado en «Evaluar un perfil») solo se agrega como «A» si la conversación todavía no tiene perfiles. Perfiles con nombre que se agregan a la conversación (`{"A": {perfil}, …}`, hasta 8), por ejemplo desde «Agregar a la comparación». El agente también los crea con `fijar_perfil`. |
+| `perfil_activo` | texto o `null` | No | Perfil que el usuario eligió como activo (una etiqueta de la interfaz). Sin él se queda el que había. |
 | `guardar` | booleano | No | `true` por defecto; `false` para no guardar el turno en el historial. |
 
 ---
@@ -70,7 +71,7 @@ El chat es un agente conversacional (LangGraph): recibe una pregunta en español
 | `conversacion_id` | texto o `null` | Conversación donde quedó guardado el turno; `null` si se pidió `guardar = false`. |
 | `herramientas` | lista | Herramientas que llamó el agente en este turno, en orden: `{"funcion", "parametros", "estado"}` (`estado` del paquete, o `error` si los parámetros no pasaron la validación). Vacía si contestó sin herramientas o con el flujo fijo. |
 | `perfiles` | objeto | Perfiles con nombre de la conversación después del turno (solo campos del catálogo, sin cifras). |
-| `perfil_activo` | texto o `null` | El perfil que usan las herramientas cuando la pregunta no nombra otro. |
+| `perfil_activo` | texto o `null` | El perfil que usan las herramientas cuando la pregunta no nombra otro (la etiqueta elegida en la interfaz). |
 | `compactacion` | objeto o `null` | Si en este turno el agente resumió la parte más antigua de la conversación (la memoria pasó del presupuesto: `fraccion_historial` × `num_ctx`): `{"resumen": texto}`. La app lo avisa y muestra el resumen. `null` si no hubo compactación. |
 | `grafica` | objeto o `null` | Gráfica que acompaña la respuesta, generada por la herramienta `src/assistant/charts.py` **solo con `cifras` y `tablas` del paquete** (tipos `factores`, `barras`, `linea`, `estrategia`). `null` si la consulta no tiene gráfica (C7) o el chat no respondió. *Agregado al integrar las Fases 1–3.* |
 
