@@ -1,6 +1,6 @@
 # Plan de escalabilidad
 
-> **Estado:** plan, no implementado. Describe cómo pasar de la instalación local actual (un proceso de API, uno de interfaz y Ollama en la misma computadora) a contenedores que se puedan replicar, cómo agregar el historial de conversaciones y cómo cambiar el modelo de lenguaje por un servicio administrado (por ejemplo Amazon Bedrock).
+> **Estado:** plan; solo la fase E1 (historial local) está implementada. Describe cómo pasar de la instalación local actual (un proceso de API, uno de interfaz y Ollama en la misma computadora) a contenedores que se puedan replicar, cómo agregar el historial de conversaciones y cómo cambiar el modelo de lenguaje por un servicio administrado (por ejemplo Amazon Bedrock).
 > **Responsable:** Ernesto (frente de la API, la app y el asistente), con lo que toque los artefactos de Luis acordado con él.
 > **Regla que se mantiene:** nada puede depender de Docker (CLAUDE.md §4.4). Todo lo de este plan debe seguir corriendo con `python -m venv` + `pip install`, y Docker es una forma más de levantarlo.
 
@@ -15,7 +15,7 @@
 | Modelos y reportes | Archivos de Luis en `models/`, `data/processed/`, `reports/` | Solo lectura; no limitan, pero hay que llevarlos a cada copia |
 | Modelo de lenguaje | Ollama local (`llama3.1:8b`), unos 4 s por respuesta | Es el cuello de botella: una sola instancia y sin GPU |
 | Base documental | Chroma persistente en `data/chroma/` | Un archivo local: varias copias no deben escribirlo a la vez |
-| Historial de chat | No existe (solo en la sesión del navegador) | — |
+| Historial de chat | SQLite local en `data/historial/` (`src/history/store.py`, fase E1) | Un archivo local: varias copias de la API no deben escribirlo a la vez |
 
 ## 2. Lo que ya está abstraído
 
@@ -100,7 +100,7 @@ Cada fase deja el sistema funcionando y se puede detener ahí.
 
 | Fase | Qué se hace | Listo cuando |
 |---|---|---|
-| E1. Historial | SQLAlchemy + Alembic con SQLite; servicios de conversaciones en la API; barra lateral en el asistente; contrato de chat actualizado | Una conversación se guarda, se lista en la barra lateral, se reabre con sus gráficas y se borra; pruebas de contrato de cada servicio |
+| E1. Historial ✅ (local) | SQLAlchemy con SQLite (`src/history/store.py`, tablas creadas al iniciar; Alembic queda para la E3); servicios de conversaciones en la API; barra lateral en el asistente; contrato de chat actualizado | Una conversación se guarda, se lista en la barra lateral, se reabre con sus gráficas y se borra; pruebas de contrato de cada servicio |
 | E2. Lotes persistentes | Lotes de memoria a la base, con tiempo de vida | Un lote subido se resume desde cualquier copia de la API; los registros siguen sin guardar filas |
 | E3. Contenedores | Dockerfiles de `app` y `api`; Compose con `db`, `ollama` y, si hace falta, `chroma`; `.env.example` sin secretos | `docker compose up` levanta todo, solo `127.0.0.1:8501` responde desde fuera de la red del Compose, y la prueba de extremo a extremo pasa contra el `api` del contenedor |
 | E4. Varias copias | Balanceador para `api`; sesión fija para `app`; Ollama con GPU o varias instancias | Con dos copias de `api`, la prueba de extremo a extremo y la evaluación del asistente siguen pasando |

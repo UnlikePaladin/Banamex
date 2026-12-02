@@ -130,5 +130,20 @@ class ApiClient:
     def historico(self, data: bytes) -> Dict[str, Any]:
         return self._ok("POST", "/historico/comparar", content=data, headers={"Content-Type": "text/csv"})
 
-    def chat(self, pregunta: str, perfil: Optional[Dict[str, Any]], lote_id: Optional[str]) -> Dict[str, Any]:
-        return self._ok("POST", "/chat", json={"pregunta": pregunta, "perfil": perfil, "lote_id": lote_id})
+    def chat(self, pregunta: str, perfil: Optional[Dict[str, Any]], lote_id: Optional[str],
+             conversacion_id: Optional[str] = None) -> Dict[str, Any]:
+        return self._ok("POST", "/chat", json={"pregunta": pregunta, "perfil": perfil, "lote_id": lote_id,
+                                               "conversacion_id": conversacion_id})
+
+    # ===== Historial de conversaciones =====
+    def conversaciones(self, limite: int = 100) -> list:
+        return self._ok("GET", "/conversaciones", params={"limite": limite})
+
+    def conversacion(self, conversacion_id: str) -> Dict[str, Any]:
+        return self._ok("GET", f"/conversaciones/{conversacion_id}")
+
+    def renombrar_conversacion(self, conversacion_id: str, titulo: str) -> Dict[str, Any]:
+        return self._ok("PATCH", f"/conversaciones/{conversacion_id}", json={"titulo": titulo})
+
+    def borrar_conversacion(self, conversacion_id: str) -> Dict[str, Any]:
+        return self._ok("DELETE", f"/conversaciones/{conversacion_id}")
