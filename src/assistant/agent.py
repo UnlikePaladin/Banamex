@@ -458,6 +458,21 @@ def _cut_index(messages: List[AnyMessage], keep_tokens: int) -> int:
     return starts[-1] if starts else 0
 
 
+CORTESIA = {"hola", "holi", "buenas", "buenos", "buen", "dias", "dia", "tardes", "noches", "gracias", "muchas", "mil",
+            "ok", "okay", "oki", "vale", "va", "perfecto", "excelente", "genial", "listo", "entendido", "de", "acuerdo",
+            "adios", "hasta", "luego", "pronto", "manana", "nos", "vemos", "bye", "chao", "saludos", "super", "muy",
+            "bien", "gracia", "thanks", "thank", "you", "si", "claro", "que", "tal", "como", "estas", "y", "tu",
+            "te", "lo", "agradezco", "bueno", "sale"}
+
+
+def is_small_talk(text: str) -> bool:
+    """True si el mensaje es solo cortesía («gracias», «ok, perfecto», «hola, ¿qué tal?», «hasta luego»)."""
+    import re
+    from src.assistant.text import normalize_text
+    words = re.findall(r"[a-z]+", normalize_text(text))
+    return 0 < len(words) <= 6 and all(w in CORTESIA for w in words)
+
+
 def _sequential_tools(tools: List[StructuredTool]) -> Callable[[Dict[str, Any], RunnableConfig], Dict[str, Any]]:
     """Nodo de herramientas que corre las llamadas de un paso una tras otra, en el orden que las pidió el modelo.
 
@@ -544,7 +559,11 @@ def build_graph(model: BaseChatModel, checkpointer=None, max_tokens: int = 3000,
 
     def agente(state: AgentState, config: RunnableConfig) -> Dict[str, Any]:
         system = _system(config, state, _reference_hint(state["messages"]))
-        reply = with_tools.invoke([system] + state["messages"])
+        last = state["messages"][-1]
+        # Saludos, gracias y despedidas: el modelo contesta sin herramientas (con ellas a la mano, llama3.1
+        # a veces buscaba un término del glosario para un «gracias»).
+        chosen = model if isinstance(last, HumanMessage) and is_small_talk(last.content) else with_tools
+        reply = chosen.invoke([system] + state["messages"])
         return {"messages": [reply]}
 
     graph = StateGraph(AgentState)
