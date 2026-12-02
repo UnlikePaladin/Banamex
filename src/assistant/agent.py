@@ -483,11 +483,13 @@ def make_checkpointer(config: Dict[str, Any]):
     import sqlite3
     from pathlib import Path
     from langgraph.checkpoint.sqlite import SqliteSaver
-    from src.history.store import database_url
+    from src.history.store import database_url, harden_sqlite, private_dir
     url = database_url(config)
     folder = Path(url[len("sqlite:///"):]).parent if url.startswith("sqlite:///") else Path("data/historial")
-    folder.mkdir(parents=True, exist_ok=True)
-    return SqliteSaver(sqlite3.connect(str(folder / "agente.db"), check_same_thread=False))
+    private_dir(folder)  # solo el dueño puede leer la memoria del agente
+    conn = sqlite3.connect(str(folder / "agente.db"), check_same_thread=False)
+    harden_sqlite(conn)  # al borrar una conversación, su memoria se sobrescribe con ceros
+    return SqliteSaver(conn)
 
 
 # ===== Punto de entrada =====

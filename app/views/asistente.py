@@ -178,20 +178,35 @@ with col_chat, card("panel_chat"):
                 ":material/person_off: Sin perfil en uso: elígelo en «Perfil» para preguntar por él.")
     contexto += f" · :material/upload_file: Lote: **{lote}**" if lote else ""
     st.caption(contexto)
-    # Perfiles con nombre: los de la conversación y los agregados desde «Evaluar un perfil» que aún no se envían.
+    # Perfiles con nombre: los de la conversación y los agregados que aún no se envían. La barra está siempre
+    # visible para que se sepa que se pueden agregar y comparar varios.
     en_conversacion = st.session_state.get("perfiles_conversacion") or {}
-    pendientes = st.session_state.get("perfiles_comparar") or {}
+    pendientes = st.session_state.setdefault("perfiles_comparar", {})
+    todos = {**en_conversacion, **pendientes}
     nombres = list(dict.fromkeys(list(en_conversacion) + list(pendientes)))
-    if nombres:
-        chips = "".join(f"<span class='chip-perfil{' chip-activo' if n == st.session_state.get('perfil_activo') else ''}' "
-                        f"title='{html.escape(profile_title({**en_conversacion, **pendientes}[n]))}'>"
-                        f"{html.escape(n)}</span>" for n in nombres)
-        c_chips, c_btn = st.columns([5, 1.4], vertical_alignment="center")
-        c_chips.markdown(f"<div class='chips-perfiles'><span class='chips-titulo'>Perfiles:</span>{chips}</div>",
-                         unsafe_allow_html=True)
-        if len(nombres) >= 2:
-            c_btn.button("Comparar perfiles", icon=":material/compare:", width="stretch", on_click=ask,
-                         args=("Compara los perfiles " + ", ".join(nombres[:5]),), key="comparar_perfiles")
+    chips = "".join(f"<span class='chip-perfil{' chip-activo' if n == st.session_state.get('perfil_activo') else ''}' "
+                    f"title='{html.escape(profile_title(todos[n]))}'>{html.escape(n)}</span>" for n in nombres) or \
+        "<span class='chips-vacio'>ninguno todavía</span>"
+    c_chips, c_add, c_cmp = st.columns([4.2, 1.3, 1.5], vertical_alignment="center", gap="small")
+    c_chips.markdown(f"<div class='chips-perfiles'><span class='chips-titulo'>Perfiles para comparar:</span>{chips}</div>",
+                     unsafe_allow_html=True)
+    with c_add.popover("Agregar", icon=":material/library_add:", width="stretch"):
+        if perfil:
+            st.markdown(f"**Perfil en uso:** {profile_title(perfil)}")
+            nombre = st.text_input("Nombre", value=f"Perfil {chr(65 + len(nombres))}" if len(nombres) < 26 else "Perfil",
+                                   max_chars=40, key="nombre_perfil_chat")
+            if st.button("Agregar este perfil", icon=":material/add:", key="agregar_perfil_chat",
+                         disabled=len(nombres) >= 8):
+                pendientes[nombre.strip() or "Perfil"] = dict(perfil)
+                st.rerun()
+        else:
+            st.caption("Todavía no hay un perfil en uso.")
+        st.page_link("views/perfil.py", label="Crear o calcular uno en «Evaluar un perfil»", icon=":material/calculate:")
+        st.caption("También puedes escribirlo: «guarda A: r.Reca champ, Costco por Costco, 25 a 30, score 141-150» o "
+                   "«crea B igual que A pero mayores de 30».")
+    c_cmp.button("Comparar", icon=":material/compare:", width="stretch", on_click=ask, disabled=len(nombres) < 2,
+                 args=("Compara los perfiles " + ", ".join(nombres[:5]),), key="comparar_perfiles",
+                 help="Necesitas al menos dos perfiles." if len(nombres) < 2 else None)
 
     messages = st.container(height=ALTURA, border=True, key="mensajes", autoscroll=True)
     with messages:
