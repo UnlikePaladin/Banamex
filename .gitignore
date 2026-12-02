@@ -4,6 +4,7 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 data/chroma/
+data/historial/
 
 # Salidas generadas y pruebas personales (se conserva solo la carpeta)
 reports/*

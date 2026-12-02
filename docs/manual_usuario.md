@@ -18,7 +18,7 @@ La barra de la izquierda tiene las secciones. Cada página empieza diciendo para
 | **Evaluar › Un perfil** | Eliges estrategia, segmento, score, producto, canal y edad, y pulsas «Calcular». Ves el termómetro de riesgo, la línea esperada, el crédito total y los factores que más pesan. |
 | **Evaluar › Un lote (CSV)** | Subes un CSV con muchos perfiles (descarga la plantilla). Si hay errores, ves qué falló, en qué fila y qué hacer. Luego, en pestañas: el resumen (conteos, alertas y mapa de calor), la tabla con las exportaciones para personas, el planeador de colocación y el detalle de cada perfil. |
 | **Analizar › Comparar estrategias** | Buscas un perfil (producto · canal · edad). Los marcados con 🔒 no tienen datos de las dos estrategias. Ves la conclusión, los atrasos de cada estrategia y si la diferencia es clara. |
-| **Analizar › Preguntar al asistente** | Escribes una pregunta o pulsas una idea. Si pides «grafica…», la respuesta trae una gráfica hecha con las mismas cifras verificadas. |
+| **Analizar › Preguntar al asistente** | Escribes una pregunta o pulsas una idea. Si pides «grafica…», la respuesta trae una gráfica hecha con las mismas cifras verificadas. La barra de la izquierda guarda tus conversaciones: ábrelas con un clic, y con el menú «⋮» cámbiales el nombre o bórralas. |
 | **Monitoreo** | Si el modelo de riesgo sigue funcionando con las vintages nuevas, cómo van las que aún no cumplen 6 meses, qué tan seguras son las estimaciones y el reporte ejecutivo. |
 | **Ayuda › Glosario y guía** | Términos, cómo leer cada gráfica y qué no hace la herramienta. |
 | **Ayuda › Histórico (avanzado)** | Para analistas: compara lo que pasó con lo que estima el modelo. |

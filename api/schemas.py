@@ -234,6 +234,9 @@ class ChatEntrada(BaseModel):
     pregunta: str = Field(min_length=1, max_length=1000)
     perfil: Optional[Dict[str, Any]] = None
     lote_id: Optional[str] = None
+    conversacion_id: Optional[str] = Field(
+        default=None, description="Conversación del historial donde se guarda el turno; sin ella se crea una nueva.")
+    guardar: bool = Field(default=True, description="False para no guardar el turno en el historial.")
 
 
 class Barrera(BaseModel):
@@ -254,8 +257,35 @@ class ChatRespuesta(BaseModel):
     barrera: Barrera
     consultas_disponibles: List[str] = []
     simulado: bool
+    conversacion_id: Optional[str] = Field(default=None, description="Conversación del historial donde quedó el turno.")
     grafica: Optional[Dict[str, Any]] = Field(
         default=None, description="Especificación de la gráfica (src/assistant/charts.py); cifras solo del paquete.")
+
+
+# ===== Historial de conversaciones =====
+class ConversacionResumen(BaseModel):
+    id: str
+    titulo: str
+    creada: str
+    actualizada: str
+    mensajes: int
+
+
+class MensajeHistorial(BaseModel):
+    orden: int
+    pregunta: str
+    respuesta: Dict[str, Any] = Field(description="Respuesta completa del chat, con el formato de ChatRespuesta.")
+    perfil: Optional[Dict[str, Any]] = None
+    lote_id: Optional[str] = None
+    creado: str
+
+
+class ConversacionDetalle(ConversacionResumen):
+    mensajes_lista: List[MensajeHistorial]
+
+
+class Renombrar(BaseModel):
+    titulo: str = Field(min_length=1, max_length=200)
 
 
 # ===== Estado del sistema =====

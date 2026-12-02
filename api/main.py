@@ -33,6 +33,7 @@ from src.assistant.llm import get_settings, make_ollama_llm, model_is_available,
 from src.data import profiles, upload
 from src.evidence import get_evidence
 from src.evidence.batches import get_batch, register_batch
+from src.history.store import HistoryStore
 from src.utils import get_path, load_config
 
 logger = logging.getLogger("banamex.api")
@@ -65,10 +66,11 @@ def _summary(results: pd.DataFrame) -> Dict[str, Any]:
             "monto_total_esperado": float(totals.sum()) if len(totals) else None}
 
 
-def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None) -> FastAPI:
+def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None, history=None) -> FastAPI:
     """Crea la aplicación. Parámetros opcionales para pruebas (config, predictor y llm propios)."""
     config = config or load_config()
     predictor = predictor or make_predictor(config)
+    history = history or HistoryStore.from_config(config)
     api_cfg = config.get("api", {})
     max_mb = int(api_cfg.get("max_upload_mb", 50))
     max_profiles = int(api_cfg.get("max_perfiles_por_lote", 50000))
@@ -319,11 +321,46 @@ def create_app(config: Optional[Dict[str, Any]] = None, predictor=None, llm=None
         if state["llm"] is None:
             state["llm"] = make_ollama_llm(config, seed=config["seed"])
         start = time.perf_counter()
+        if entrada.conversacion_id and not history.exists(entrada.conversacion_id):
+            raise HTTPException(404, detail="La conversación no existe (pudo haberse borrado). Empieza una nueva.")
         result = answer(entrada.pregunta, perfil=entrada.perfil, lote_id=entrada.lote_id, llm=state["llm"],
                         evidence_fn=evidence_for_chat)
+        if entrada.guardar:
+            # Historial: se guarda el turno completo y el lote_id, nunca las filas del lote (PLAN.md 4.6).
+            conversation_id = entrada.conversacion_id or history.create()["id"]
+            history.add_turn(conversation_id, entrada.pregunta, result, perfil=entrada.perfil, lote_id=entrada.lote_id)
+            result["conversacion_id"] = conversation_id
         logger.info("chat estado=%s consulta=%s segundos=%.2f", result["estado"], result["consulta_id"],
                     time.perf_counter() - start)
         return result
+
+    # ===== Historial de conversaciones (src/history/store.py) =====
+    @app.get("/conversaciones", response_model=List[schemas.ConversacionResumen])
+    def conversaciones(limite: int = Query(50, ge=1, le=200), desde: int = Query(0, ge=0)):
+        return history.list(limit=limite, offset=desde)
+
+    @app.post("/conversaciones", response_model=schemas.ConversacionResumen)
+    def nueva_conversacion():
+        return history.create()
+
+    @app.get("/conversaciones/{conversacion_id}", response_model=schemas.ConversacionDetalle)
+    def conversacion(conversacion_id: str):
+        found = history.get(conversacion_id)
+        if found is None:
+            raise HTTPException(404, detail="La conversación no existe.")
+        return found
+
+    @app.patch("/conversaciones/{conversacion_id}", response_model=schemas.ConversacionResumen)
+    def renombrar(conversacion_id: str, cuerpo: schemas.Renombrar):
+        if not history.rename(conversacion_id, cuerpo.titulo):
+            raise HTTPException(404, detail="La conversación no existe.")
+        return next(c for c in history.list(limit=200) if c["id"] == conversacion_id)
+
+    @app.delete("/conversaciones/{conversacion_id}")
+    def borrar_conversacion(conversacion_id: str):
+        if not history.delete(conversacion_id):
+            raise HTTPException(404, detail="La conversación no existe.")
+        return {"borrada": conversacion_id}
 
     return app
 

@@ -30,6 +30,8 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 | `pregunta` | texto | Sí | La pregunta del usuario, en lenguaje natural. |
 | `perfil` | objeto o `null` | No | El perfil en sesión, con las claves de `perfil` en [evidencia.md](evidencia.md#parámetros). Lo usan C1 y C4 cuando la pregunta no trae el perfil. |
 | `lote_id` | texto o `null` | No | El lote cargado en sesión. Lo usa C6. |
+| `conversacion_id` | texto o `null` | No | Conversación del historial donde se guarda el turno. Sin ella, la API crea una nueva y la devuelve. |
+| `guardar` | booleano | No | `true` por defecto; `false` para no guardar el turno en el historial. |
 
 ---
 
@@ -64,6 +66,7 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 | `barrera` | objeto | `aprobada` (si el texto redactado pasó), `cifras_sin_respaldo` (las cifras rechazadas, como texto) y `uso_plantilla` (si se mostró la respuesta de plantilla). |
 | `consultas_disponibles` | lista | Solo con `no_soportada`: ejemplos de lo que sí se puede preguntar (uno por consulta del catálogo). |
 | `simulado` | booleano | Copia de `simulado` del paquete; la app avisa cuando la respuesta usa datos simulados. |
+| `conversacion_id` | texto o `null` | Conversación donde quedó guardado el turno; `null` si se pidió `guardar = false`. |
 | `grafica` | objeto o `null` | Gráfica que acompaña la respuesta, generada por la herramienta `src/assistant/charts.py` **solo con `cifras` y `tablas` del paquete** (tipos `factores`, `barras`, `linea`, `estrategia`). `null` si la consulta no tiene gráfica (C7) o el chat no respondió. *Agregado al integrar las Fases 1–3.* |
 
 ---
@@ -132,4 +135,4 @@ El chat recibe una pregunta en español, la clasifica en una consulta del catál
 
 - Si la respuesta incluye las `tablas` del paquete para que la app las muestre, o solo el texto.
 - El tiempo máximo de espera de Ollama (`ollama.timeout_seconds` en `configs/config.json`) y qué responde el chat si se agota.
-- Si se guarda un historial de la conversación (los registros no deben guardar el contenido de los lotes).
+- ~~Si se guarda un historial de la conversación.~~ **Decidido:** sí, en la API (`src/history/store.py`, SQLite local por ahora; PostgreSQL con contenedores). Se guarda cada turno con la respuesta completa (incluida la gráfica), el perfil en uso y el `lote_id`, **nunca las filas del lote**. Servicios: `GET/POST /conversaciones`, `GET/PATCH/DELETE /conversaciones/{id}`.
